@@ -770,7 +770,7 @@ enum YinseCommand {
         #[arg(long)]
         name: Option<String>,
     },
-    /// Instruments and effect models (amps, cabinets, pedals) in a yinse library repository (default claw-works/muser-yinse on GitHub): spec, name, range, license.
+    /// Instruments and effect models (amps, cabinets, pedals) in a yinse library repository (default muser-audio/muser-yinse on GitHub): spec, name, range, license.
     Search {
         /// Keywords (all must appear in the spec, name, description or license).
         query: Vec<String>,
@@ -2015,7 +2015,7 @@ fn extract_kit(
     Ok(())
 }
 
-const DEFAULT_YINSE_REPO: &str = "claw-works/muser-yinse";
+const DEFAULT_YINSE_REPO: &str = "muser-audio/muser-yinse";
 
 /// 音色库里的一个文件：本机文件夹直接读；网址或 GitHub 仓库（owner/name[@分支]）用系统自带的 curl 下载。
 fn library_file(repo: &str, rel: &str) -> Result<Vec<u8>> {

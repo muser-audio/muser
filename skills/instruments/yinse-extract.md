@@ -49,7 +49,7 @@ built-in one for techniques the recording does not have, wide slides, or when no
 
 ## Libraries
 
-Instruments shared in [muser-yinse](https://github.com/claw-works/muser-yinse) install with one command:
+Instruments shared in [muser-yinse](https://github.com/muser-audio/muser-yinse) install with one command:
 
 ```bash
 muser yinse search piano                 # what the repository has: spec, range, license
@@ -93,8 +93,8 @@ same sound turned down and up). Advice: a pitch every 3 semitones at 2-3 velocit
 instruments like the piano; every string or bar on instruments with few (guzheng, guqin, yangqin, marimba); always the
 lowest and highest note. Then `muser yinse compare --between`: if its "between" number is much worse than the spectral
 difference, record more pitches next to the worst ones. The full guide is in the muser-yinse repository
-([docs/extracting.md](https://github.com/claw-works/muser-yinse/blob/main/docs/extracting.md); making a whole set from a sample
-library and fixing an extraction that sounds wrong: [docs/refining.md](https://github.com/claw-works/muser-yinse/blob/main/docs/refining.md)).
+([docs/extracting.md](https://github.com/muser-audio/muser-yinse/blob/main/docs/extracting.md); making a whole set from a sample
+library and fixing an extraction that sounds wrong: [docs/refining.md](https://github.com/muser-audio/muser-yinse/blob/main/docs/refining.md)).
 
 ## From one take (`--split`)
 

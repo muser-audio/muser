@@ -462,7 +462,7 @@ YINSE_PAGE = """# The yinse library: instruments and effect models installed on 
 
 > This page is written by `scripts/gen_skills.py`.
 
-muser has the algorithms; **the measured data is in a separate library, muser-yinse** (github.com/claw-works/muser-yinse): instruments extracted from
+muser has the algorithms; **the measured data is in a separate library, muser-yinse** (github.com/muser-audio/muser-yinse): instruments extracted from
 recordings, and the models of amps, cabinets and pedals. Nothing of it is bundled with muser. A project names what it uses as `yinse:…`,
 and you install what the project needs. Files are small JSON tables (no audio), a few KB to a few hundred KB.
 
@@ -596,7 +596,7 @@ KIT_KEYS = {
 LUOGU = """
 ## Kits from the yinse library (`yinse:kit/<owner>/<name>`)
 
-Kits measured from recordings live in the [muser-yinse](https://github.com/claw-works/muser-yinse) library, not in muser itself:
+Kits measured from recordings live in the [muser-yinse](https://github.com/muser-audio/muser-yinse) library, not in muser itself:
 install one with `muser yinse install kit/<owner>/<name>` (or put a clone of the library on `MUSER_YINSE_PATH`), then write
 `"instrument": "yinse:kit/<owner>/<name>"`. `muser yinse search kit` lists them; `muser instruments yinse:kit/<owner>/<name>` prints the pieces and keys.
 
@@ -703,7 +703,7 @@ FAMILY_PAGES = {
         "One mora a note is the usual way; a note with several (`ワン`, `きょう`, `poketto`) is divided equally. `ー` (romaji `-`) holds the vowel of the mora before it, `っ` (a doubled consonant, or `cl`) is a mora of silence, `ん` is a hummed mora. "
         "Voiced g d b z j are voiced, k t p lightly aspirated, the r is a tap, う is unrounded. **Latin** (chant, mass settings, `Dona nobis pacem`): `\"language\": \"latin\"` and write the Latin words, one syllable a note: `Do na no bis pa + + cem` (`+` holds the vowel over more notes - one syllable sung on several pitches, a melisma). It is read the church way: pure vowels, `c` and `g` soft before e and i. Do not spell Latin with English phonemes (`D.OW`): English OW glides towards u. Recorded voicebanks (`ysvocal:`) sing kana too: the lyric is looked up as hiragana (`か`), so a Japanese UTAU voicebank works as it is, and the user records their own with `muser voice record <folder> --for song.muser.json` (the morae of the song, in kana) or `--language japanese` (the whole table). The recorder lists the single morae first (enough to sing the song) and then, optional, the pairs the song sings one into the other (`a か`: sing あか in one breath); with those recorded, and with any Japanese VCV voicebank, the joins between morae are the recorded ones.",
         "**A real voice**: `\"instrument\": \"ysvocal:<folder>\"` sings the lyrics from a voicebank of recorded syllables (a folder of wav files and `oto.ini`, the UTAU voicebank format), with real consonants; a voicebank in a folder on `MUSER_YSVOCAL_PATH` is found by its name alone (`ysvocal:panlm`). "
-        "**A trained singer**: `\"instrument\": \"yssinger:<name>\"` sings the track with a model of one person's voice trained by [muser-singer](https://github.com/claw-works/muser-singer) from chanted lyrics (`python3 export.py <name>` there writes `singer.muser-singer` into the singer's folder; folders are looked up on `MUSER_YSSINGER_PATH`, by default `~/Music/singers`). Lyrics are pinyin, one syllable a note, `+` carries a syllable over the next note; the whole track is sung at once (a 3.5 minute song in about two seconds), so it works in `render`, `play` and the studio but not in `live`. Parameters: `vibrato_depth`, `vibrato_rate`, `wobble`, `breath`. Its level is set to about -20 dBFS RMS while singing; balance it with the track's `gain_db`. "
+        "**A trained singer**: `\"instrument\": \"yssinger:<name>\"` sings the track with a model of one person's voice trained by [muser-singer](https://github.com/muser-audio/muser-singer) from chanted lyrics (`python3 export.py <name>` there writes `singer.muser-singer` into the singer's folder; folders are looked up on `MUSER_YSSINGER_PATH`, by default `~/Music/singers`). Lyrics are pinyin, one syllable a note, `+` carries a syllable over the next note; the whole track is sung at once (a 3.5 minute song in about two seconds), so it works in `render`, `play` and the studio but not in `live`. Parameters: `vibrato_depth`, `vibrato_rate`, `wobble`, `breath`. Its level is set to about -20 dBFS RMS while singing; balance it with the track's `gain_db`. "
         "Making one: the person chants the song's lines flat on a few notes, a syllable a beat (no singing needed, about five minutes a note for a song), on the Singer page of `muser studio` (or `muser singer record <name> --for song.muser.json --open`); an agent cannot record for them, it starts the page and tells them. `muser singer prep <name> song.muser.json [--pitches C#3,E3,A3]` puts a song's lines on the list, `muser singer align <name> [--json]` finds every syllable in the takes and reports the ones to look at (the page's Check tab shows each take with its syllables; the person can drag a syllable to where it really is, mark a take as not to be used or record it again), `muser singer train <name> [--method ddsp|mel] [--resume --focus <song>:0.6]` aligns, trains with muser-singer (Python, a separate download; found in `~/muser-singer` or `MUSER_SINGER_HOME`) and exports the ddsp model; `muser singer list` shows the singers. A first ddsp model takes about an hour on a laptop, continuing it for a new song some ten minutes. The mel method sounds better but is sung by muser-singer (`mix.py`) and comes back as audio (an `audio` track). "
         "The user can record their own in a few minutes: `muser voice record <folder> --for song.muser.json --open` opens a guided recorder in the browser that asks only for the syllables the song sings "
         "(count-in, guide note, every take checked and labelled); without `--for` it walks through the whole Mandarin table. Offer this when the user wants the words to be understood or wants their own voice; "
@@ -1833,7 +1833,7 @@ built-in one for techniques the recording does not have, wide slides, or when no
 
 ## Libraries
 
-Instruments shared in [muser-yinse](https://github.com/claw-works/muser-yinse) install with one command:
+Instruments shared in [muser-yinse](https://github.com/muser-audio/muser-yinse) install with one command:
 
 ```bash
 muser yinse search piano                 # what the repository has: spec, range, license
@@ -1877,8 +1877,8 @@ same sound turned down and up). Advice: a pitch every 3 semitones at 2-3 velocit
 instruments like the piano; every string or bar on instruments with few (guzheng, guqin, yangqin, marimba); always the
 lowest and highest note. Then `muser yinse compare --between`: if its "between" number is much worse than the spectral
 difference, record more pitches next to the worst ones. The full guide is in the muser-yinse repository
-([docs/extracting.md](https://github.com/claw-works/muser-yinse/blob/main/docs/extracting.md); making a whole set from a sample
-library and fixing an extraction that sounds wrong: [docs/refining.md](https://github.com/claw-works/muser-yinse/blob/main/docs/refining.md)).
+([docs/extracting.md](https://github.com/muser-audio/muser-yinse/blob/main/docs/extracting.md); making a whole set from a sample
+library and fixing an extraction that sounds wrong: [docs/refining.md](https://github.com/muser-audio/muser-yinse/blob/main/docs/refining.md)).
 
 ## From one take (`--split`)
 

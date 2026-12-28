@@ -104,7 +104,7 @@ Note: `drums.606` and `drums.cr78` have no hand clap (39).
 
 ## Kits from the yinse library (`yinse:kit/<owner>/<name>`)
 
-Kits measured from recordings live in the [muser-yinse](https://github.com/claw-works/muser-yinse) library, not in muser itself:
+Kits measured from recordings live in the [muser-yinse](https://github.com/muser-audio/muser-yinse) library, not in muser itself:
 install one with `muser yinse install kit/<owner>/<name>` (or put a clone of the library on `MUSER_YINSE_PATH`), then write
 `"instrument": "yinse:kit/<owner>/<name>"`. `muser yinse search kit` lists them; `muser instruments yinse:kit/<owner>/<name>` prints the pieces and keys.
 

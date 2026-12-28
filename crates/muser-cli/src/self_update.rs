@@ -7,7 +7,7 @@ use std::process::Command;
 
 use anyhow::{bail, Context, Result};
 
-const REPO: &str = "claw-works/muser";
+const REPO: &str = "muser-audio/muser";
 
 pub fn run(check: bool, version: Option<String>) -> Result<()> {
     let current = format!("v{}", env!("CARGO_PKG_VERSION"));
@@ -112,8 +112,8 @@ mod tests {
 
     #[test]
     fn reads_the_tag_from_the_latest_redirect() {
-        assert_eq!(tag_from_url("https://github.com/claw-works/muser/releases/tag/v0.4.0\n").as_deref(), Some("v0.4.0"));
-        assert_eq!(tag_from_url("https://github.com/claw-works/muser/releases"), None);
+        assert_eq!(tag_from_url("https://github.com/muser-audio/muser/releases/tag/v0.4.0\n").as_deref(), Some("v0.4.0"));
+        assert_eq!(tag_from_url("https://github.com/muser-audio/muser/releases"), None);
         assert_eq!(normalize("0.4.0"), "v0.4.0");
         assert_eq!(normalize("v0.4.0"), "v0.4.0");
     }

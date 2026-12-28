@@ -1,7 +1,7 @@
 #!/bin/sh
 # muser 一行安装 / 更新（macOS、Linux）：
 #
-#   curl -fsSL https://raw.githubusercontent.com/claw-works/muser/main/scripts/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/muser-audio/muser/main/scripts/install.sh | sh
 #
 # 从 GitHub Releases 下载适合这台机器的发行包，校验 SHA256SUMS.txt，解到 ~/.local/share/muser/<版本>，
 # 把 ~/.local/share/muser/current 指过去，并在 ~/.local/bin 放 muser、muser-mcp 两个链接。
@@ -15,7 +15,7 @@
 #   MUSER_NO_MODIFY_PATH=1   不改 shell 配置文件（默认：~/.local/bin 不在 PATH 里时加一行）
 set -eu
 
-REPO="claw-works/muser"
+REPO="muser-audio/muser"
 HOME_DIR="${MUSER_HOME:-$HOME/.local/share/muser}"
 BIN_DIR="${MUSER_BIN:-$HOME/.local/bin}"
 

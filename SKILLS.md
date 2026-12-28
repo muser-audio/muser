@@ -14,8 +14,8 @@ The user describes the music they want in natural language ("make a 90bpm lo-fi 
 You work only at the Project JSON level and do not need to understand the underlying DSP.
 
 When the user asks you to install or update muser: if it is not installed, run the one-line install script (macOS / Linux:
-`curl -fsSL https://raw.githubusercontent.com/claw-works/muser/main/scripts/install.sh | sh`;
-Windows: `irm https://raw.githubusercontent.com/claw-works/muser/main/scripts/install.ps1 | iex`); if it is installed, run `muser self-update`
+`curl -fsSL https://raw.githubusercontent.com/muser-audio/muser/main/scripts/install.sh | sh`;
+Windows: `irm https://raw.githubusercontent.com/muser-audio/muser/main/scripts/install.ps1 | iex`); if it is installed, run `muser self-update`
 (`--check` only checks without installing). After installing, relay in plain language the few lines the script prints at the end (the version, where the command is, whether to `export PATH` first).
 After an update, projects written with an older version may sound different (for example, 0.3.1 calibrated the built-in instrument volumes): ask which version the project was written for,
 run `muser migrate <project> --from 0.3.0` to see what would change, then add `--write` to write it back.

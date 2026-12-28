@@ -29,7 +29,7 @@ You don't need to know how to program. If you use an AI agent that can run comma
 
 **1. Install** — say to your agent:
 
-> Install muser from GitHub (https://github.com/claw-works/muser) with its install script, then read its SKILLS.md.
+> Install muser from GitHub (https://github.com/muser-audio/muser) with its install script, then read its SKILLS.md.
 
 **2. Make music** — for example:
 
@@ -80,7 +80,7 @@ muser is open source and free. Every piece of the *Electric Sheep* suite was mad
 - `muser studio [project]` puts the pages for people in one: a home page that opens local projects, and a menu to switch at any time between mixing and recording (`muser view`), live, the lyric editor, the voicebank recorder and the singer page; a page you leave stays as it was.
 - `muser lyrics edit` lyric editor: a piano roll with the word on every note, for shaping how the lyrics sit on the melody (timing, length, pitch, loudness), with instant previews by a built-in voice; `muser lyrics write` keeps a lyric file next to the project.
 - `muser voice record` voice recorder: record your own singing voicebank in a local web page, one syllable at a time (count-in, guide note, every take checked and labelled automatically); only the syllables a song needs (`--for song.muser.json`) or the whole Mandarin table. The folder sings with `"instrument": "ysvocal:<folder>"`. Put your voicebanks in one folder and set `export MUSER_YSVOCAL_PATH=~/voices`: a project then names one by its folder name alone, `"instrument": "ysvocal:me"`.
-- `muser singer` a singer trained on your voice: chant a song's lines flat, a syllable a beat (no singing needed), on the Singer page of the studio (`muser singer record`); every take is checked and shown with its syllables, and [muser-singer](https://github.com/claw-works/muser-singer) trains a small model from them (about an hour on a laptop, ten minutes for each further song). `"instrument": "yssinger:<name>"` sings a track with it. Experimental.
+- `muser singer` a singer trained on your voice: chant a song's lines flat, a syllable a beat (no singing needed), on the Singer page of the studio (`muser singer record`); every take is checked and shown with its syllables, and [muser-singer](https://github.com/muser-audio/muser-singer) trains a small model from them (about an hour on a laptop, ten minutes for each further song). `"instrument": "yssinger:<name>"` sings a track with it. Experimental.
 - **A wavetable synthesizer of muser's own** (`yinse:synth/…`): up to four oscillators that read wavetables or play your own recording (as audio, or rebuilt from its harmonics), unison, warps, FM / ring / sync, filter, envelopes, LFOs, a modulation matrix, up to four layers with their own effects, common effects and sends, an arpeggiator that is also a step sequencer - every sound a small file. Six knobs mean the same on every one of them (`bright`, `attack`, `release`, `motion`, `width`, `space`). Agents make and change sounds without writing files (`muser yinse new / show / set`) and check them without ears (`muser yinse check`).
 - **MUSER Instrument** (`muser yinse edit`, the Synth tab of the studio): a page that looks like an instrument - choose any sound (synths, racks, drum machines, the sampled and modelled instruments, the built-in ones), turn the big knobs, play it from the computer keyboard, the 88 keys on screen or a MIDI keyboard, with an arpeggiator and performance effects; "Advanced" opens the sound-design page (oscillators, filter, envelopes and LFOs on one screen, pictures you drag and that move with the note; tabs for modulation, effects, arpeggiator and layers; wavetables drawn by hand).
 - **Racks, drum machines, slices**: devices wired together and played as one instrument or used as an effect (`yinse:rack/…`); the 606, 808 and 909 as synthesis recipes with a machine's knobs on every piece (`yinse:drum/…`); a recording cut at its hits with a slice on every key (`muser yinse slice`). **Rapping**: a clip's `"rap"` takes the words in their rhythm and gives every syllable the pitch of its Mandarin tone.
@@ -113,13 +113,13 @@ muser is open source and free. Every piece of the *Electric Sheep* suite was mad
 macOS / Linux:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/claw-works/muser/main/scripts/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/muser-audio/muser/main/scripts/install.sh | sh
 ```
 
 Windows (PowerShell):
 
 ```powershell
-irm https://raw.githubusercontent.com/claw-works/muser/main/scripts/install.ps1 | iex
+irm https://raw.githubusercontent.com/muser-audio/muser/main/scripts/install.ps1 | iex
 ```
 
 The script downloads the latest release for your system, checks it against `SHA256SUMS.txt`, installs it under
@@ -129,7 +129,7 @@ The docs for agents are in `~/.local/share/muser/current/SKILLS.md`. Update late
 
 ### Download and run (no Rust needed)
 
-1. Download the archive for your system from [Releases](https://github.com/claw-works/muser/releases):
+1. Download the archive for your system from [Releases](https://github.com/muser-audio/muser/releases):
 
    | System | File |
    |---|---|
@@ -191,7 +191,7 @@ To run `muser` from any folder, add the unpacked folder to your `PATH`.
 #### 1. Clone
 
 ```bash
-git clone https://github.com/claw-works/muser.git
+git clone https://github.com/muser-audio/muser.git
 cd muser
 ```
 

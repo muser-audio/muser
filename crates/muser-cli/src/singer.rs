@@ -22,7 +22,7 @@ use serde_json::{json, Value};
 use crate::web::{header, host_allowed, query, read_body, respond_json};
 
 const PAGE: &str = include_str!("singer.html");
-const REPO: &str = "https://github.com/claw-works/muser-singer";
+const REPO: &str = "https://github.com/muser-audio/muser-singer";
 
 #[derive(Subcommand)]
 pub enum SingerCommand {

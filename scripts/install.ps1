@@ -1,6 +1,6 @@
 # muser 一行安装 / 更新（Windows PowerShell）：
 #
-#   irm https://raw.githubusercontent.com/claw-works/muser/main/scripts/install.ps1 | iex
+#   irm https://raw.githubusercontent.com/muser-audio/muser/main/scripts/install.ps1 | iex
 #
 # 从 GitHub Releases 下载 Windows 发行包，校验 SHA256SUMS.txt，解到 %LOCALAPPDATA%\muser\<版本>，
 # 把 %LOCALAPPDATA%\muser\current（目录联接）指过去，并把 current 加进用户的 PATH。
@@ -11,7 +11,7 @@
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'   # 进度条会让 Invoke-WebRequest 慢很多
 
-$Repo = 'claw-works/muser'
+$Repo = 'muser-audio/muser'
 $HomeDir = if ($env:MUSER_HOME) { $env:MUSER_HOME } else { Join-Path $env:LOCALAPPDATA 'muser' }
 $Target = 'x86_64-pc-windows-msvc'   # Windows on ARM 用 x64 仿真运行
 

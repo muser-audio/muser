@@ -2,7 +2,7 @@
 
 > This page is written by `scripts/gen_skills.py`.
 
-muser has the algorithms; **the measured data is in a separate library, muser-yinse** (github.com/claw-works/muser-yinse): instruments extracted from
+muser has the algorithms; **the measured data is in a separate library, muser-yinse** (github.com/muser-audio/muser-yinse): instruments extracted from
 recordings, and the models of amps, cabinets and pedals. Nothing of it is bundled with muser. A project names what it uses as `yinse:…`,
 and you install what the project needs. Files are small JSON tables (no audio), a few KB to a few hundred KB.
 
