@@ -625,7 +625,7 @@ the small gong rises ("taing"). Write the pieces by name in a `grid` or by key i
 | 38 | `tanggu` | 堂鼓 tanggu (the opera's big drum) | a 174 Hz boom with a longer 226 Hz ring, measured from a solo passage |
 | 39 | `ban` | 拍板 clapper | hard wooden slap that keeps the beat (板) |
 | 40 | `bangu` | 板鼓 bangu | a very high, dry crack around 1.7-1.9 kHz, gone in tens of milliseconds: the conductor of the band |
-| 49 | `daluo` | 大锣 big gong | "kuang": a hard stroke starts near 270 Hz and keeps sinking for most of a second (to about 215 Hz, as measured in an opera recording), hardly fading meanwhile, with a strong partial three times higher and a wash of brass above; a soft stroke barely slides |
+| 49 | `daluo` | 大锣 big gong | "kuang": a low stroke near 210 Hz that sinks quickly at first, then slowly (to about 181 Hz), and a dense sheet of brass (1-6 kHz) that does not slide and swells in over the first tenths of a second; a soft stroke is darker and barely slides. Measured from a studio recording of one opera gong left to ring (about five seconds) |
 | 51 | `chaoluo` | 大抄锣 big flat gong (tam-tam kind) | no pitch slide: a low hum around 209 Hz, and a sheet of brass that blooms over the first half second and takes four or five seconds to fade; openings, folk luogu, lion dance |
 | 52 | `xiaoluo` | 小锣 small gong | "tai": bright and clear, slides up to 684 Hz (from about 560 Hz when hit hard, less when soft), ringing three seconds |
 | 55 | `xiaobo` | 小钹 small cymbals | thin and bright: a bell cluster near 800 Hz under a flat sheet from 2.5 kHz up, a second long |
@@ -659,7 +659,7 @@ the small gong rises ("taing"). Write the pieces by name in a `grid` or by key i
   speed up (use `rubato`), the last strokes of a cadence broaden. Patterns not built in go in syllable by syllable.
 - 吹打: 大鼓 on the strong beats, 堂鼓 between, 鼓边 on the off-beats, 小钹 on every half beat.
 - The pieces of one stroke are written at the same `start`. 仓 stacks three loud pieces: leave headroom (track `gain_db` about -8).
-- Per piece: `{ "daluo": { "tune": -3, "decay": 1.5 }, "xiaoluo": { "tune": 2 } }`: a lower, longer big gong for 京剧 "大锣"; `tone` softens or hardens the strike.
+- Per piece: `{ "daluo": { "tune": 3, "decay": 0.5 }, "xiaoluo": { "tune": 2 } }`: a higher big gong, damped sooner (as the player does in quick passages); `tone` softens or hardens the strike.
 """
 
 FAMILY_PAGES = {
