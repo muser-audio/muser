@@ -22,6 +22,7 @@ use manguebyte::dsp::wavetable::Wavetable;
 use crate::drift::{Drift, DriftState, Sheet, Turn};
 use crate::synth_body::{BodyState, Knobs, PLAYS, SHAPES};
 use crate::synth_filter::{Cell, Coef};
+use crate::synth_partials::{self as partials, Partials, PartialsState, Spectrum};
 use crate::vector::{Vector, VectorState};
 use manguebyte::midi::MidiMessage;
 use manguebyte::prelude::{AudioBuffer, NoteRef, ProcessSpec};
@@ -41,7 +42,7 @@ pub const VERSION: u32 = 4;
 pub const BEND_RANGE: f64 = 24.0;
 /// 调制多久算一次（两倍采样率下的样本数）。
 const CONTROL: usize = 16;
-const MAX_UNISON: usize = 16;
+pub(crate) const MAX_UNISON: usize = 16;
 
 // —— 音色文件 ——
 
@@ -114,6 +115,9 @@ pub struct Osc {
     /// 叠上几张波表，读到的帧在层间飘（见 [`crate::drift`]）。放录音、放混合的时候不管用。
     #[serde(skip_serializing_if = "Drift::is_off")]
     pub drift: Drift,
+    /// 把波表拆成一个个泛音，各走各的（见 [`Partials`]）。写了它，扭曲、调频、同步、`stereo`、`drift` 就不管这个振荡器了。放录音、放混合的时候不管用。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub partials: Option<Partials>,
     /// 左右两边读到的相位差多少圈（-0.5…0.5）：不加齐奏、不走音就有宽度。合成单声道的时候会抵消一些，0.5 上单数的泛音全没了。放录音的时候不管用。
     #[serde(skip_serializing_if = "is_zero")]
     pub stereo: f64,
@@ -169,7 +173,7 @@ pub const SCALES: &[(&str, &[u8])] = &[
 
 impl Snap {
     /// 弹 `key`、想移 `by` 个半音：实际移多少。
-    fn near(&self, key: f64, by: f64) -> f64 {
+    pub(crate) fn near(&self, key: f64, by: f64) -> f64 {
         let from = self.root.map_or(0.0, |r| key - f64::from(r));
         let want = from + by;
         let to = self.notes.iter().map(|n| f64::from(*n)).map(|n| n + 12.0 * ((want - n) / 12.0).round());
@@ -327,6 +331,7 @@ impl Default for Osc {
             sync: false,
             join: Join::default(),
             drift: Drift::default(),
+            partials: None,
             stereo: 0.0,
             sample: None,
             blend: None,
@@ -591,9 +596,17 @@ fn check_effects(list: &[muser_core::EffectSlot], at: &str) -> Result<(), String
 /// 一张读好的波表。
 pub struct TableData {
     pub table: Arc<Wavetable>,
+    /// 每一帧拆成的泛音：用到 `partials` 的时候才算。
+    pub spectrum: std::sync::OnceLock<Spectrum>,
     /// 它的文件（写在音色文件里的没有）和读的时候文件的样子（大小、修改时间）。
     pub path: Option<PathBuf>,
     pub stamp: String,
+}
+
+impl TableData {
+    pub fn spectrum(&self) -> &Spectrum {
+        self.spectrum.get_or_init(|| partials::spectrum(&self.table))
+    }
 }
 
 /// 读好的一段录音（单声道，峰值调到 0.9）。
@@ -765,7 +778,8 @@ pub fn load_wavetable(path: &Path, frame: Option<usize>) -> Result<&'static Tabl
     let mut frames = crate::wavetable_make::from_wav(path, frame)?;
     level(&mut frames);
     let table = Wavetable::new(&frames).map_err(|e| format!("wavetable '{}': {e:?}", path.display()))?;
-    let data: &'static TableData = Box::leak(Box::new(TableData { table: Arc::new(table), path: Some(path.to_path_buf()), stamp: now }));
+    let data: &'static TableData =
+        Box::leak(Box::new(TableData { table: Arc::new(table), spectrum: Default::default(), path: Some(path.to_path_buf()), stamp: now }));
     cache.insert(path.to_path_buf(), data);
     Ok(data)
 }
@@ -1058,6 +1072,9 @@ fn build(doc: Value, path: &Path, mut deps: Vec<(PathBuf, String)>) -> Result<Lo
                 sheets[i].push(crate::drift::sheet(key(spec, made), table).map_err(|e| wrong(format!("tables: {e}")))?);
             }
         }
+        if o.partials.as_ref().is_some_and(|p| p.notes.iter().any(|n| *n > 11)) {
+            return Err(format!("'{origin}': osc[{i}].partials.notes is a list of semitones above the key (0 … 11)"));
+        }
         if !WARPS.contains(&o.warp.mode.as_str()) {
             return Err(format!("'{origin}': osc[{i}].warp.mode '{}' (there are: {})", o.warp.mode, WARPS[1..].join(", ")));
         }
@@ -1172,7 +1189,7 @@ pub const WARPS: &[&str] = &["", "sync", "bend", "squeeze", "mirror", "quantize"
 pub use crate::synth_body::{ratios as body_ratios, Body, PLAYS as BODY_PLAYS, SHAPES as BODY_SHAPES};
 pub use crate::synth_filter::FILTERS;
 const SOURCES: &str = "env2, env3 (env4 … env6 once they are written in `env`), lfo1 … lfo12 (as many as there are), velocity, key, wheel, bend (the pitch wheel), pressure (aftertouch), random, macro1 … macro4 (or a macro's name)";
-const TARGETS: &str = "osc1.position, osc1.warp, osc1.level, osc1.pitch, osc1.pan, osc1.detune, osc1.fm, osc1.ring, osc1.join, osc1.spread (how far apart its unison voices sit), osc1.phase (cycles; heard against another oscillator), osc1.stereo (left and right that many cycles apart), osc1.layer and osc1.drift (tables stacked with `drift`: which one, how far it wanders), osc1.mix (a blend: 0 all a, 1 all b) (and osc2.… to osc4.…), pitch, filter.cutoff, filter.resonance, filter.morph (the vowel; how dull a comb), filter.fm, filter2.cutoff, filter2.resonance, filter2.morph, body.force, body.hard, body.at, body.damp, body.morph, sub.level, noise.level, level, width (-1 mono, 0 as it is, 1 twice as wide); vector.x, vector.y, vector.depth (from a macro, an LFO, the wheel or the pressure); \
+const TARGETS: &str = "osc1.position, osc1.warp, osc1.level, osc1.pitch, osc1.pan, osc1.detune, osc1.fm, osc1.ring, osc1.join, osc1.spread (how far apart its unison voices sit), osc1.phase (cycles; heard against another oscillator), osc1.stereo (left and right that many cycles apart), osc1.layer and osc1.drift (tables stacked with `drift`: which one, how far it wanders), osc1.mix (a blend: 0 all a, 1 all b), osc1.stretch, osc1.shift, osc1.scatter, osc1.pull, osc1.breathe (its harmonics taken apart with `partials`) (and osc2.… to osc4.…), pitch, filter.cutoff, filter.resonance, filter.morph (the vowel; how dull a comb), filter.fm, filter2.cutoff, filter2.resonance, filter2.morph, body.force, body.hard, body.at, body.damp, body.morph, sub.level, noise.level, level, width (-1 mono, 0 as it is, 1 twice as wide); vector.x, vector.y, vector.depth (from a macro, an LFO, the wheel or the pressure); \
     an effect's parameter: effects1.mix (this layer's first effect), common1.…, aux1.… (from the same)";
 
 /// 一张波表怎么来：库里的一张（`"yinse:wavetable/<作者>/<名字>"`）、一个 wav（`{ "wav": … }`），或者一份文字的描述
@@ -1189,7 +1206,7 @@ pub fn build_table(spec: &Value, dir: &Path) -> Result<&'static TableData, Strin
     let mut frames = crate::wavetable_make::frames(spec, dir)?;
     level(&mut frames);
     let table = Wavetable::new(&frames).map_err(|e| format!("{e:?}"))?;
-    Ok(Box::leak(Box::new(TableData { table: Arc::new(table), path: None, stamp: String::new() })))
+    Ok(Box::leak(Box::new(TableData { table: Arc::new(table), spectrum: Default::default(), path: None, stamp: String::new() })))
 }
 
 /// 给页面画一张表：最多 `max_frames` 帧（匀着取），每帧 `points` 个点。
@@ -1295,7 +1312,9 @@ const A_DRIFT: usize = 11 * MAX_OSC;
 const A_SPREAD: usize = 12 * MAX_OSC;
 const A_PHASE: usize = 13 * MAX_OSC;
 const A_STEREO: usize = 14 * MAX_OSC;
-const A_ALL: usize = 15 * MAX_OSC;
+/// 五样，见 [`partials::MOVES`]。
+const A_PARTIALS: usize = 15 * MAX_OSC;
+const A_ALL: usize = 20 * MAX_OSC;
 const A_END: usize = A_ALL + 17;
 /// 调制里除了 `effects`（0）、`common`（1）、`aux`（2）以外的一串：四角的点。
 const VECTOR: u8 = 3;
@@ -1317,6 +1336,7 @@ enum Target {
     Spread(usize),
     Phase(usize),
     Stereo(usize),
+    Partials(usize, usize),
     Pitch,
     Cutoff,
     Resonance,
@@ -1352,6 +1372,7 @@ impl Target {
             Self::Spread(i) => A_SPREAD + i,
             Self::Phase(i) => A_PHASE + i,
             Self::Stereo(i) => A_STEREO + i,
+            Self::Partials(i, k) => A_PARTIALS + k * MAX_OSC + i,
             Self::Pitch => A_ALL,
             Self::Cutoff => A_ALL + 1,
             Self::Resonance => A_ALL + 2,
@@ -1386,6 +1407,7 @@ impl Target {
                 (Some(i), _, "spread") => Self::Spread(i),
                 (Some(i), _, "phase") => Self::Phase(i),
                 (Some(i), _, "stereo") => Self::Stereo(i),
+                (Some(i), _, k) if partials::MOVES.contains(&k) => Self::Partials(i, partials::MOVES.iter().position(|m| *m == k)?),
                 (None, "filter", "cutoff") => Self::Cutoff,
                 (None, "filter", "resonance") => Self::Resonance,
                 (None, "filter", "morph") => Self::Morph,
@@ -1687,6 +1709,9 @@ struct OscState {
     join_dc: [(f64, f64); 3],
     /// 叠着几张波表的时候：飘到哪了。
     drift: Option<Box<DriftState>>,
+    /// 拆成泛音的时候：每个泛音转到哪了，还有几个样本该重算。
+    partials: Option<Box<PartialsState>>,
+    partials_due: usize,
 }
 
 /// 接起来的几段（[`Splice`]）之间的淡入淡出：一个声部一份，等功率。
@@ -1774,7 +1799,7 @@ impl Voice {
 }
 
 /// 第 `n` 圈的骰子（0…1）：同一个 `seed` 每次都一样，所以不用记着走到哪了。
-fn dice(seed: u64, n: u64) -> f64 {
+pub(crate) fn dice(seed: u64, n: u64) -> f64 {
     let mut x = seed ^ n.wrapping_add(1).wrapping_mul(0x9E37_79B9_7F4A_7C15);
     x = (x ^ (x >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
     x = (x ^ (x >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
@@ -1923,6 +1948,10 @@ pub struct YinseSynth {
 
 impl YinseSynth {
     pub fn new(loaded: &'static Loaded, params: SynthParams) -> Self {
+        // 泛音先拆好：响起来以后再算就断了
+        for (i, _) in loaded.patch.osc.iter().enumerate().filter(|(_, o)| o.partials.is_some()) {
+            params.tables[i].unwrap_or(loaded.tables[loaded.osc_table[i]]).spectrum();
+        }
         let warp_mode = loaded.patch.osc.iter().map(|o| WARPS.iter().position(|w| *w == o.warp.mode).unwrap_or(0) as u8).collect();
         Self {
             loaded,
@@ -1991,6 +2020,8 @@ impl YinseSynth {
                 join_b: 0.0,
                 join_dc: [(0.0, 0.0); 3],
                 drift: (!self.loaded.sheets[i].is_empty()).then(|| Box::new(DriftState::new(&o.drift.mode))),
+                partials: o.partials.is_some().then(|| Box::new(PartialsState::new())),
+                partials_due: 0,
             })
             .collect();
         Voice {
@@ -2241,6 +2272,16 @@ impl YinseSynth {
                     st.gain[u] = (g * ((1.0 - pan) * PI / 4.0).sin() * sq, g * ((1.0 + pan) * PI / 4.0).sin() * sq);
                 }
             }
+            if let (Some(state), Some(o)) = (&mut st.partials, &o.partials) {
+                if st.partials_due == 0 {
+                    st.partials_due = partials::EVERY;
+                    let data = self.params.tables[i].unwrap_or(loaded.tables[loaded.osc_table[i]]);
+                    let m = |k: usize| add[A_PARTIALS + k * MAX_OSC + i];
+                    let moves = [o.stretch + m(0), o.shift + m(1), o.scatter + m(2), o.pull + m(3), o.breathe + m(4)];
+                    state.control(o, data.spectrum(), &partials::Turn { inc: &st.inc[..n], gain: &st.gain[..n], position: st.position, moves, rate: sr2 });
+                }
+                st.partials_due -= CONTROL;
+            }
             let to = [add[A_PHASE + i], (o.stereo + add[A_STEREO + i]).clamp(-0.5, 0.5)];
             st.shift = (if fresh { to[0] } else { st.shift.1 }, to[0]);
             st.stereo = (if fresh { to[1] } else { st.stereo.1 }, to[1]);
@@ -2483,7 +2524,15 @@ impl YinseSynth {
                     r += sr * st.level * st.pan.1 * am;
                     continue;
                 }
-                for u in 0..o.unison.voices {
+                if let Some(state) = &mut st.partials {
+                    [sl, sr, mono] = state.tick();
+                    let next = st.phase[0] + st.inc[0];
+                    if next >= 1.0 {
+                        st.wrapped = Some((next - 1.0) / st.inc[0].max(1e-12));
+                    }
+                    st.phase[0] = next.fract();
+                }
+                for u in 0..if st.partials.is_some() { 0 } else { o.unison.voices } {
                     let ph = st.phase[u];
                     let read = |q: f64| match &st.drift {
                         Some(d) => d.read(&loaded.sheets[i], u, ph, q),
@@ -2670,6 +2719,11 @@ impl YinseSynth {
                     v.osc[i].gph[u] = [0.0, 0.5];
                     v.osc[i].grd[u] = [at, at];
                 }
+            }
+            let st = &mut v.osc[i];
+            if let Some(state) = &mut st.partials {
+                st.partials_due = 0;
+                state.start((!running).then_some(&st.phase), n, v.random);
             }
         }
         if let Some(b) = &mut v.body {
@@ -4864,6 +4918,56 @@ mod tests {
             .err()
             .unwrap_or_default();
         assert!(e.contains("has 2 oscillator(s)"), "{e}");
+    }
+
+    /// 拆成泛音：旋钮全是 0 和直接读波表一样；拉开了各在各的高度上；吸到和弦上只剩和弦里的音；拧到头也不炸。
+    #[test]
+    fn harmonics_taken_apart() {
+        let of = |osc: &str, more: &str| {
+            let text = format!(
+                r#"{{ "format": "muser-yinse-synth", "version": 4, "name": "p", "tables": {{ "a": {{ "frames": ["saw", "square"], "spread": 5 }} }},
+                "osc": [{{ "table": "a", "level": 0.5 {osc} }}], "env": {{ "amp": {{ "attack": 0.001, "sustain": 1, "release": 0.05 }} }} {more} }}"#
+            );
+            parse(&text, Path::new("/tmp/p.yinse.json")).map(|i| -> &'static Instrument { Box::leak(Box::new(i)) })
+        };
+        let run = |osc: &str, more: &str| play(&of(osc, more).unwrap().layers[0].loaded, &[57], 1.0);
+        let rms = |y: &[[f32; 2]]| (y.iter().map(|v| f64::from(v[0]).powi(2)).sum::<f64>() / y.len() as f64).sqrt();
+        // 第 hz 赫兹有多响
+        let at = |y: &[[f32; 2]], hz: f64| {
+            let (n, mut c, mut s) = (19_200, 0.0, 0.0);
+            for (i, v) in y[4800..4800 + n].iter().enumerate() {
+                let w = 0.5 - 0.5 * (std::f64::consts::TAU * i as f64 / n as f64).cos();
+                let (sin, cos) = (std::f64::consts::TAU * hz * i as f64 / 48_000.0).sin_cos();
+                (c, s) = (c + w * f64::from(v[0]) * cos, s + w * f64::from(v[0]) * sin);
+            }
+            4.0 * c.hypot(s) / n as f64
+        };
+        for osc in [r#", "position": 0.3"#, r#", "position": 0.8, "unison": { "voices": 3, "detune": 0.2 }"#] {
+            let (plain, apart) = (run(osc, ""), run(&format!(r#"{osc}, "partials": {{}}"#), ""));
+            let off: Vec<[f32; 2]> = plain[2400..20_000].iter().zip(&apart[2400..20_000]).map(|(a, b)| [a[0] - b[0], 0.0]).collect();
+            assert!(rms(&off) < 0.03 * rms(&plain[2400..20_000]), "{osc}: {} of {}", rms(&off), rms(&plain[2400..20_000]));
+        }
+        let wide = run(r#", "partials": { "stretch": 0.1 }"#, "");
+        let third = 220.0 * 3f64.powf(1.1);
+        assert!(at(&wide, third) > 20.0 * at(&wide, 660.0), "the third harmonic moved to {third}: {} / {}", at(&wide, third), at(&wide, 660.0));
+        let chord = run(r#", "partials": { "notes": [0, 3, 7], "pull": 1 }"#, "");
+        // 第五个泛音（大三度）吸到小三度上
+        let minor = 220.0 * (27.0f64 / 12.0).exp2();
+        assert!(at(&chord, minor) > 20.0 * at(&chord, 1100.0), "{} / {}", at(&chord, minor), at(&chord, 1100.0));
+        // 一个个进来：还没轮到的没声，都进来以后和一起来的一样响
+        let (all, roll) = (run(r#", "partials": {}"#, ""), run(r#", "partials": { "roll": 0.09 }"#, ""));
+        for n in 1..=12 {
+            let hz = 220.0 * f64::from(n);
+            assert!((at(&roll, hz) / at(&all, hz) - 1.0).abs() < 0.05, "harmonic {n} came in: {} of {}", at(&roll, hz), at(&all, hz));
+        }
+        assert!(at(&run(r#", "partials": { "roll": 9 }"#, ""), 440.0) < 0.01 * at(&all, 440.0));
+        let wild = run(
+            r#", "unison": { "voices": 16, "detune": 0.5 }, "partials": { "stretch": 2, "shift": 9, "scatter": 2, "decay": 0.4, "roll": -0.3, "breathe": 1, "rate": 9, "wide": 1 }"#,
+            r#", "lfo": [{ "shape": "sine", "rate": 11 }], "mod": [{ "source": "lfo1", "target": "osc1.stretch", "amount": -3 }, { "source": "lfo1", "target": "osc1.breathe", "amount": 1 }]"#,
+        );
+        assert!(wild.iter().all(|v| v[0].is_finite() && v[0].abs() < 4.0) && rms(&wild[45_000..]) < 1e-4);
+        assert!(of(r#", "partials": { "notes": [12] }"#, "").err().unwrap_or_default().contains("partials.notes"));
+        assert!(of(r#", "partials": { "strech": 1 }"#, "").is_err());
     }
 
     #[test]

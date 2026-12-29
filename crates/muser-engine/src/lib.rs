@@ -196,6 +196,7 @@ mod synth_body;
 pub mod synth_check;
 pub mod synth_explore;
 mod synth_filter;
+mod synth_partials;
 pub mod voice_record;
 pub mod wavetable_make;
 pub mod yinse_synth;
