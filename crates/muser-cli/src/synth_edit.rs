@@ -86,12 +86,36 @@ fn needs_v3(v: &Value) -> bool {
         || v["layers"].as_array().is_some_and(|l| l.iter().any(needs_v3))
 }
 
+/// 有脾气的滤波器、第二个滤波器（0.10.2 没有）。
+fn needs_v4(v: &Value) -> bool {
+    let old = ["off", "lp12", "lp24", "hp12", "hp24", "bp12", "notch"];
+    v["filter2"].is_object()
+        || v["filter"]["model"].as_str().is_some_and(|m| !old.contains(&m))
+        || ["morph", "fm", "parallel"].iter().any(|k| !v["filter"][*k].is_null())
+        || v["mod"]
+            .as_array()
+            .is_some_and(|m| m.iter().any(|m| m["target"].as_str().is_some_and(|t| t.starts_with("filter2.") || t == "filter.morph" || t == "filter.fm")))
+        || v["layers"].as_array().is_some_and(|l| l.iter().any(needs_v4))
+}
+
 pub(crate) fn file_text(doc: &Value) -> String {
     let mut rest = doc.clone();
-    if rest["format"] == ys::FORMAT && needs_v3(&rest) {
-        rest["version"] = json!(ys::VERSION);
-        for l in rest.get_mut("layers").and_then(Value::as_array_mut).into_iter().flatten().filter(|l| needs_v3(l)) {
-            l["version"] = json!(ys::VERSION);
+    // 整个写的文件里，没开的第二个滤波器不必留（照着别人的要留：可能是把人家的关掉）
+    let tidy = |v: &mut Value| {
+        if v["base"].is_null() && v["filter2"]["model"] == "off" {
+            v.as_object_mut().map(|o| o.remove("filter2"));
+        }
+    };
+    if rest["format"] == ys::FORMAT {
+        tidy(&mut rest);
+        rest.get_mut("layers").and_then(Value::as_array_mut).into_iter().flatten().for_each(tidy);
+        for (needs, version) in [(needs_v3 as fn(&Value) -> bool, 3), (needs_v4, 4)] {
+            if needs(&rest) {
+                rest["version"] = json!(version);
+                for l in rest.get_mut("layers").and_then(Value::as_array_mut).into_iter().flatten().filter(|l| needs(l)) {
+                    l["version"] = json!(version);
+                }
+            }
         }
     }
     // 用到了新东西的合成器文件写上版本：老的 muser 读到会说"更新 muser"
@@ -1011,8 +1035,8 @@ fn stack_doc(body: &Value, name: &str, layer: impl Fn(usize, &Value, Option<&str
     for k in ["splice", "vector"].into_iter().filter(|k| body[*k].is_object()) {
         doc[k] = body[k].clone();
         // 0.10.1 只看层里的版本：两处都写，它才会说"更新 muser"，不会把几段叠在一起放
-        doc["version"] = json!(ys::VERSION);
-        doc["layers"][0]["version"] = json!(ys::VERSION);
+        doc["version"] = json!(3);
+        doc["layers"][0]["version"] = json!(3);
     }
     Ok(doc)
 }
@@ -1699,14 +1723,30 @@ mod tests {
         let splice = json!({ "steps": [{ "layer": 1, "seconds": 0.1 }, { "layer": 2, "beats": 1.0 }, { "layer": 3 }] });
         let layer = json!({ "patch": { "osc": [] } });
         let doc = stack_doc(&json!({ "stack": [layer, layer, layer], "splice": splice }), "x", |_, p, _| Ok(p.clone())).unwrap();
-        assert_eq!((&doc["splice"], &doc["version"], &doc["layers"][0]["version"]), (&splice, &json!(ys::VERSION), &json!(ys::VERSION)));
+        assert_eq!((&doc["splice"], &doc["version"], &doc["layers"][0]["version"]), (&splice, &json!(3), &json!(3)));
         let turning = stack_doc(&json!({ "stack": [layer, layer], "vector": { "path": "eight" } }), "x", |_, p, _| Ok(p.clone())).unwrap();
-        assert_eq!((&turning["vector"]["path"], &turning["layers"][0]["version"], &turning["splice"]), (&json!("eight"), &json!(ys::VERSION), &Value::Null));
+        assert_eq!((&turning["vector"]["path"], &turning["layers"][0]["version"], &turning["splice"]), (&json!("eight"), &json!(3), &Value::Null));
         let mut s = splice;
         splice_without(&mut s, 1);
         assert_eq!(s["steps"], json!([{ "layer": 1, "seconds": 0.1 }, { "layer": 2 }]));
         splice_without(&mut s, 0);
         assert!(s.is_null());
+    }
+
+    #[test]
+    fn a_file_says_which_version_it_needs() {
+        let of = |v: Value| {
+            let mut d = json!({ "format": ys::FORMAT, "name": "x" });
+            d.as_object_mut().unwrap().extend(v.as_object().unwrap().clone());
+            serde_json::from_str::<Value>(&file_text(&d)).unwrap()
+        };
+        assert!(of(json!({ "filter": { "model": "lp24" }, "filter2": { "model": "off" } }))["version"].is_null());
+        assert_eq!(of(json!({ "filter": { "model": "ladder" } }))["version"], 4);
+        assert_eq!(of(json!({ "mod": [{ "source": "lfo1", "target": "filter.fm", "amount": 1 }] }))["version"], 4);
+        // 照着别人的：把人家的第二个滤波器关掉，要写下来
+        assert_eq!(of(json!({ "base": "yinse:synth/a/b", "filter2": { "model": "off" } }))["filter2"]["model"], "off");
+        let two = of(json!({ "layers": [{ "filter2": { "model": "vowel" } }, { "lfo": [{ "shape": "wander" }] }] }));
+        assert_eq!((&two["version"], &two["layers"][0]["version"], &two["layers"][1]["version"]), (&json!(4), &json!(4), &json!(3)));
     }
 
     /// 混合：库里的乐器先录成 wav，放在音色自己的文件夹里，文件里写相对的名字、写上版本；读回来是完整的路径。
@@ -1730,7 +1770,7 @@ mod tests {
         cur["stack"][0]["patch"]["osc"][0]["blend"] = json!({ "a": { "wav": a["path"] }, "b": { "wav": a["path"], "root": 57 }, "mix": 0.25 });
         save(&state, &json!({ "spec": spec, "patch": cur["stack"][0]["patch"] })).unwrap();
         let doc: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
-        assert_eq!((doc["osc"][0]["blend"]["b"]["wav"].as_str(), doc["version"].as_u64()), (a["file"].as_str(), Some(u64::from(ys::VERSION))));
+        assert_eq!((doc["osc"][0]["blend"]["b"]["wav"].as_str(), doc["version"].as_u64()), (a["file"].as_str(), Some(3)));
         assert_eq!(open(&state, &spec).unwrap()["stack"][0]["patch"]["osc"][0]["blend"]["a"]["wav"], a["path"]);
         let _ = std::fs::remove_dir_all(&home);
     }

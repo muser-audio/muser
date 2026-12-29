@@ -194,6 +194,7 @@ pub mod slice;
 pub mod stand_in;
 pub mod synth_check;
 pub mod synth_explore;
+mod synth_filter;
 pub mod voice_record;
 pub mod wavetable_make;
 pub mod yinse_synth;

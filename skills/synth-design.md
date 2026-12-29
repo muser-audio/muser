@@ -163,7 +163,7 @@ What it keeps is the timbre at each moment, not the sound: breath, attack and vi
 | a wobble in time | an LFO with `"beats": 0.5` (twice a beat) … `2`, shape `[[0, 0], [0.5, 1], [1, 0]]`, on `filter.cutoff` (amount in octaves, 2 – 4) |
 | a pluck | `env2` with a short `decay` (0.08 – 0.2) and `sustain` 0 on `filter.cutoff` (3 – 5 octaves); amp `sustain` 0 |
 | fatter, wider | `unison.voices` 5 – 9, `detune` 0.1 – 0.3 (semitones), `spread`. The voices are evenly spaced (the regular, slightly phasing supersaw); `"jitter": 0.08` spaces them unevenly for a less regular beating |
-| more aggressive | `filter.drive_db` 6 – 15; `warp` `sync` or `bend`; `fm` from the other oscillator (0.1 – 0.5); a little `resonance` |
+| more aggressive | `filter.model=ms20` with `resonance` 0.5+; `filter.fm`; `filter.drive_db` 6 – 15; `warp` `sync` or `bend`; `fm` from the other oscillator (0.1 – 0.5); a little `resonance` |
 | it should talk / growl | a table of vowels (or any table with very different frames), position swept by an LFO in beats, `warp.sync` a little, drive |
 | a knock at the start (808) | `env2` with `decay` 0.03 – 0.06 on `pitch`, 6 – 12 semitones |
 | a hollow, thin, moving key sound | `warp.squeeze` moved by a slow LFO (pulse-width modulation) |
@@ -249,7 +249,16 @@ Measured on fourteen library synths (basses, leads, keys, plucks, pads, a bell),
   Four or more tables that differ in *kind* (sine, a vowel, saw, glass) say much more than two; for chords use 3 … 5 unison voices with `spread` 1.
   Edit: `muser yinse set x osc1.drift.tables+=square osc1.drift.mode=ripple`. Not for recordings and blends; a wav has to be in the library first; a project's `table1` does not replace the stack. Files with it are version 3.
 - **warp modes**: `sync` (the table is read 1 … 8 times a cycle: the classic sync sweep), `bend`, `squeeze` (pulse width), `mirror`, `quantize` (steps, digital), `asym`.
-- **filter models**: `off`, `lp12`, `lp24`, `hp12`, `hp24`, `bp12`, `notch`.
+- **filter models**. Clean: `off`, `lp12`, `lp24`, `hp12`, `hp24`, `bp12`, `notch`. With a character of their own (they saturate inside, more so with `drive_db` and `resonance`):
+  `ladder` (24 dB) and `ladder12`: the Moog ladder, round and thick; the bass thins as `resonance` rises; at 1 it whistles by itself, in tune with `keytrack` 1 (no oscillator needed beyond something quiet to start it) ·
+  `diode`: the acid bass machine's: darker, a gentler slope, a rubbery resonance that never quite whistles; open it further than you think ·
+  `ms20` (low-pass) and `ms20hp`: rough, screams and breaks up when resonant; the one for dirt.
+- **filters that are a sound**: `comb` rings at `cutoff` and all its multiples: a string; `comb-` at the odd ones only: a stopped pipe. **Their `cutoff` is a pitch**: `cutoff` 261.626 with `keytrack` 1 plays the key. `resonance` is how long it rings, `morph` 0 … 1 how fast the highs die (0.3 - 0.5: a string; 0: metal).
+  A pluck without an oscillator: every `osc[].level` 0, a few milliseconds of `noise` (`mod+=env2>noise.level*0.5`, `env2` decay 0.006), `comb`, `resonance` 0.95, a long amp `release`. A breath: steady quiet noise into `comb-`, amp attack 0.1. ·
+  `vowel`: `morph` goes a - e - i - o - u, `cutoff` 1000 is an ordinary mouth (700 larger, 1400 a child), `resonance` how pronounced. It needs harmonics: a saw, low notes. `mod+=lfo1>filter.morph*0.5` talks.
+- **a second filter**: `filter2`, the same settings, after the first; `"parallel": true` beside it (each filters the oscillators, the two are added). A ladder then a vowel: a talking bass. `ladder` and `ms20hp` side by side with opposite LFOs: the sound parts and closes again.
+- **`filter.fm`** (octaves, 0 … 8): oscillator 1 shakes the cutoff at its own pitch: 0.5 - 2 a growl, more tears the sound apart. The oscillator an octave down with `level` low, and an LFO on `filter.fm`: a rhythm of tearing. First filter's setting, but it shakes both.
+  By command: `muser yinse set x filter.model=ladder filter2.model=vowel filter2.morph=0.4 mod+=lfo1>filter2.morph*0.4`. Files with any of these are version 4.
 - **LFO shapes**: `sine`, `triangle`, `saw_up`, `saw_down`, `square`, or points `[[x, y], …]` (both 0 … 1). `rate` in Hz, or `beats` per cycle. `once` plays it one time: a drawn envelope.
 - **LFOs that never repeat**: `wander` drifts to a new place each cycle, `step` jumps to one and stays, `chaos` circles and suddenly swings over. `rate` / `beats` say how often. Each note goes its own way; `"retrigger": false`: one for all the notes
   (needed for effects and `vector`). The same song renders the same every time. Small and slow they keep a sound alive (`lfo+=wander@0.4 mod+=lfo1>osc1.pitch*0.06 mod+=lfo1>filter.cutoff*0.3`); large, they are the event.
@@ -265,7 +274,7 @@ Measured on fourteen library synths (basses, leads, keys, plucks, pads, a bell),
   An expressive lead: `lfo+=sine@5.5 mod+=lfo1>pitch*0.4,via=pressure mod+=pressure>filter.cutoff*1.5`, and draw `pressure` on the long notes. Files with these are version 3.
 - **mod targets** (amount in the target's unit): `osc1.position` (0 … 1), `osc1.warp` (0 … 1), `osc1.level`, `osc1.pitch` (semitones), `osc1.pan`, `osc1.detune`, `osc1.fm`, `osc1.mix` (a blend: 0 … 1), `osc1.ring`, `osc1.join`, `osc1.layer` and `osc1.drift` (stacked tables: which one, how far),
   `osc1.spread` (how far apart its unison voices sit), `osc1.phase` (cycles), `osc1.stereo` (cycles between left and right)
-  (and `osc2.…`), `pitch` (semitones), `filter.cutoff` (octaves), `filter.resonance`, `sub.level`, `noise.level`, `level`, `width` (-1 mono, 0 as it is, 1 twice as wide).
+  (and `osc2.…`), `pitch` (semitones), `filter.cutoff` (octaves), `filter.resonance`, `filter.morph`, `filter.fm` (octaves), `filter2.cutoff`, `filter2.resonance`, `filter2.morph`, `sub.level`, `noise.level`, `level`, `width` (-1 mono, 0 as it is, 1 twice as wide).
   From a macro, an LFO, the wheel or the pressure only: `vector.x`, `vector.y`, `vector.depth`, and the effects (`effects1.mix`).
 - **phase and width**: `osc1.phase` alone cannot be heard; against a second, equal oscillator it moves a comb through the sound (half a cycle: the odd harmonics vanish). `osc[].stereo` (-0.5 … 0.5) lets the right ear
   read that far behind the left: wide with one voice and no beating. In mono it thins out: keep it under 0.25, and at 0 on a bass. Neither does anything to an oscillator that plays a recording. `width` needs sides to work on

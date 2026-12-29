@@ -52,6 +52,9 @@ What the parts of an instrument are: [synth-design.md](synth-design.md). Sounds 
 | old radio, telephone, far speaker | `filter.model=bp12 filter.cutoff=1300`, a little `noise.level`, `filter.drive_db=6`; ring or xor for the crackle |
 | harder makes it tear | `mod+=pressure>osc1.join*0.5` (fold, xor) and the same from `velocity` or `wheel` for keyboards without aftertouch |
 | alive, organic, old | `lfo+=wander@0.4` on `osc1.pitch` (0.05 … 0.15) and `filter.cutoff` (0.3 … 0.8): small |
+| a voice, talking, "wah" | `filter2.model=vowel filter2.resonance=0.6` and an LFO or `env2` on `filter2.morph` |
+| acid, squelchy, rubbery | `filter.model=diode filter.resonance=0.8 filter.drive_db=8`, `env2` on `filter.cutoff` (3 … 4), mono with a glide |
+| warm, fat, vintage | `filter.model=ladder`, `resonance` under 0.3, `drive_db` 3 … 8 |
 | underwater, far, foggy | dark, soft, `filter.cutoff` 400 … 900, `space=0.5` |
 | crowd, choir, swarm | drift `wander` with `spread` 1 and 3 … 5 unison voices over unlike tables |
 | turning, dizzy | `moves+=swirl`, `moves+=hollow`; `vector` |

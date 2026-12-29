@@ -141,10 +141,11 @@ pub fn random(kind: &str, d: &mut Dice, tables: &[String]) -> Value {
         }
     }
     let mut doc = json!({ "format": ys::FORMAT, "version": ys::VERSION, "tables": named, "osc": osc,
-        "filter": { "model": if d.chance(0.12) { *d.pick(&["bp12", "hp12", "notch"]) } else { *d.pick(&["lp12", "lp24"]) }, "cutoff": cutoff, "resonance": d.range(0.0, 0.7), "keytrack": 0.5,
+        "filter": { "model": if d.chance(0.12) { *d.pick(&["bp12", "hp12", "notch"]) } else { *d.pick(&["lp12", "lp24", "ladder", "ladder12", "diode", "ms20"]) }, "cutoff": cutoff, "resonance": d.range(0.0, 0.7), "keytrack": 0.5,
             "drive_db": if d.chance(0.3) { d.range(2.0, 15.0) } else { 0.0 } },
         "env": { "amp": amp, "env2": { "attack": if short { 0.001 } else { d.log(0.01, 1.5) }, "decay": if short { d.log(0.04, 0.5) } else { d.log(0.3, 2.5) }, "sustain": if short { 0.0 } else { d.range(0.0, 0.8) }, "release": 0.3 } },
         "lfo": lfos, "mod": mods, "voice": if matches!(kind, "bass" | "lead") { json!({ "mono": true, "legato": kind == "lead", "glide": if kind == "lead" { 0.03 } else { 0.0 } }) } else { json!({ "polyphony": 8 }) } });
+    second_filter(kind, &mut doc, d);
     if kind == "tune" {
         plays_itself(&mut doc, d);
     }
@@ -160,6 +161,23 @@ fn add(v: &mut Value, list: &str, x: Value) -> usize {
     let l = v[list].as_array_mut().expect("just made");
     l.push(x);
     l.len()
+}
+
+/// 偶尔再接一个滤波器：会说话的元音，或者跟着音高走的一根弦、一根管。慢慢变的跟着第二条 LFO 走，短的跟着起音走。
+fn second_filter(kind: &str, v: &mut Value, d: &mut Dice) {
+    if !d.chance(0.25) {
+        return;
+    }
+    let by = if matches!(kind, "pluck" | "tune") { "env2" } else { "lfo2" };
+    if d.chance(0.6) {
+        v["filter2"] = json!({ "model": "vowel", "cutoff": d.log(800.0, 1400.0), "resonance": d.range(0.3, 0.8), "morph": d.range(0.2, 0.8) });
+        add(v, "mod", json!({ "source": by, "target": "filter2.morph", "amount": d.range(0.2, 0.5) }));
+    } else {
+        // 截止在 C4、完全跟着键：绕一圈就是弹的那个音，或者高低一个八度
+        let octave = *d.pick(&[0.5, 1.0, 1.0, 2.0]);
+        v["filter2"] = json!({ "model": d.pick(&["comb", "comb-"]), "cutoff": 261.626 * octave, "keytrack": 1.0, "resonance": d.range(0.3, 0.8), "morph": d.range(0.2, 0.6) });
+        add(v, "mod", json!({ "source": by, "target": "filter2.morph", "amount": d.range(-0.3, 0.3) }));
+    }
 }
 
 /// 按住一个键它自己弹：每一步随机换一个音（落在音阶上），重新敲一下；第一步先响按的那个音。
@@ -305,6 +323,8 @@ const GENES: &[(&str, f64, f64, bool)] = &[
     ("filter/cutoff", 80.0, 14_000.0, true),
     ("filter/resonance", 0.0, 0.9, false),
     ("filter/drive_db", 0.0, 24.0, false),
+    ("filter2/resonance", 0.0, 0.9, false),
+    ("filter2/morph", 0.0, 1.0, false),
     ("env/amp/attack", 0.001, 2.0, true),
     ("env/amp/decay", 0.05, 4.0, true),
     ("env/amp/release", 0.03, 3.0, true),
@@ -343,6 +363,9 @@ pub fn child(parent: &Value, other: Option<&Value>, d: &mut Dice) -> Value {
             if d.chance(0.4) && names(o) == names(&c) && o[part].as_array().map(Vec::len) == c[part].as_array().map(Vec::len) {
                 c[part] = o[part].clone();
             }
+        }
+        if let Some(f) = o.get("filter2").filter(|_| d.chance(0.4)) {
+            c["filter2"] = f.clone();
         }
         if let Some(j) = o["osc"][0].get("join").filter(|_| d.chance(0.5)) {
             c["osc"][0]["join"] = j.clone();
@@ -748,6 +771,11 @@ pub fn recipe(doc: &Value) -> String {
         }
         if let Some(m) = o["warp"]["mode"].as_str().filter(|m| !m.is_empty()) {
             say(format!("warp {m}"));
+        }
+    }
+    for (k, plain) in [("filter", &["off", "lp12", "lp24"][..]), ("filter2", &["off"])] {
+        if let Some(m) = doc[k]["model"].as_str().filter(|m| !plain.contains(m)) {
+            say(m.to_string());
         }
     }
     let lfos = doc["lfo"].as_array().cloned().unwrap_or_default();

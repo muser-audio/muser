@@ -415,16 +415,28 @@ pub fn show_text(cur: &Value) -> String {
                 num(&p["noise"]["level"])
             );
         }
-        let f = &p["filter"];
-        let _ = writeln!(
-            out,
-            "  filter: {} cutoff {} Hz, resonance {}, keytrack {}, drive_db {}",
-            f["model"].as_str().unwrap_or(""),
-            num(&f["cutoff"]),
-            num(&f["resonance"]),
-            num(&f["keytrack"]),
-            num(&f["drive_db"])
-        );
+        for k in ["filter", "filter2"] {
+            let f = &p[k];
+            if k == "filter2" && f["model"].as_str().is_none_or(|m| m == "off") {
+                continue;
+            }
+            let _ = writeln!(
+                out,
+                "  {k}: {} cutoff {} Hz, resonance {}, keytrack {}, drive_db {}{}{}{}",
+                f["model"].as_str().unwrap_or(""),
+                num(&f["cutoff"]),
+                num(&f["resonance"]),
+                num(&f["keytrack"]),
+                num(&f["drive_db"]),
+                if f["morph"].is_number() { format!(", morph {}", num(&f["morph"])) } else { String::new() },
+                if f["fm"].is_number() { format!(", fm {}", num(&f["fm"])) } else { String::new() },
+                match (k, f["parallel"] == true) {
+                    ("filter", _) => "",
+                    (_, true) => ", beside the first",
+                    _ => ", after the first",
+                }
+            );
+        }
         for k in ["amp", "env2", "env3", "env4", "env5", "env6"] {
             let e = &p["env"][k];
             let used = k == "amp" || (e.is_object() && k > "env3") || p["mod"].as_array().into_iter().flatten().any(|m| m["source"] == k);
@@ -1149,6 +1161,9 @@ pub fn set(instrument: &str, sets: &[String], project: Option<&str>, no_check: b
                     if !p["env"][k].is_object() {
                         p["env"][k] = serde_json::to_value(ys::Env::default())?;
                     }
+                }
+                if path.starts_with("filter2.") && !p["filter2"].is_object() {
+                    p["filter2"] = serde_json::to_value(ys::Filter::default())?;
                 }
                 let macro_at = p["macros"].as_array().and_then(|m| m.iter().position(|m| m["name"] == path));
                 if let (Some(i), "=") = (macro_at, op) {

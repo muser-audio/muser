@@ -171,6 +171,10 @@ Object.assign(I18N.zh, { tabs: { sound: "声音", mod: "调制", fx: "效果", a
   rnd: { wander: "随机 · 漂", step: "随机 · 跳", chaos: "随机 · 混沌" }, eachOwn: "每个音各走各的", roAdd: "库里的乐器改不了：先点“制作副本”，再加。", wireTo: "接到…",
   snap: "音阶", snapT: "移调可以落在哪几个音上", snapHint: "八度、半音，还有推这个振荡器音高的调制，都落到最近的一个亮着的音上。整件乐器的揉弦、音分、滑音、弯音轮照样是滑的。", snapOff: "关", snapOwn: "自选", snapRoot: "从哪数起", snapKey: "弹的那个键", snapGo: "让它自己走", snapGoT: "加一个随机的 LFO，一秒跳四次，推着音高",
   scales: { major: "大调", minor: "小调", pentatonic: "五声", "minor-pentatonic": "小调五声", dorian: "多利亚", "whole-tone": "全音", fifths: "五度", octaves: "八度", semitones: "半音" }, noWires: "还没有东西自己会动。", asTable: "表格", asCables: "连线", checkShort: "体检" });
+Object.assign(I18N.en, { filterNo: (n) => `Filter ${n}`, morphVowel: "vowel", morphComb: "dull", filterFm: "FM ← 1", filterFmT: "Oscillator 1 shakes the cutoff, this many octaves", after1: "after 1", beside1: "beside 1", routeT: "Where the second filter sits",
+  filterNames: { off: "off", lp12: "low-pass 12", lp24: "low-pass 24", hp12: "high-pass 12", hp24: "high-pass 24", bp12: "band-pass", notch: "notch", ladder: "Moog ladder 24", ladder12: "Moog ladder 12", diode: "303 diode", ms20: "MS-20 low-pass", ms20hp: "MS-20 high-pass", comb: "comb: string", "comb-": "comb: pipe", vowel: "vowel" } });
+Object.assign(I18N.zh, { filterNo: (n) => `滤波器 ${n}`, morphVowel: "元音", morphComb: "磨暗", filterFm: "FM ← 1", filterFmT: "振荡器 1 推着截止抖，抖几个八度", after1: "接在 1 后面", beside1: "和 1 并排", routeT: "第二个滤波器放在哪",
+  filterNames: { off: "关", lp12: "低通 12", lp24: "低通 24", hp12: "高通 12", hp24: "高通 24", bp12: "带通", notch: "陷波", ladder: "Moog 梯形 24", ladder12: "Moog 梯形 12", diode: "303 二极管", ms20: "MS-20 低通", ms20hp: "MS-20 高通", comb: "梳状 · 弦", "comb-": "梳状 · 管", vowel: "元音" } });
 Object.assign(I18N.en, { srcBlend: "Blend of two", blendHint: "Two recordings are taken apart into harmonics, pitch, loudness and noise, mixed, and made into one new sound - one instrument, not two playing together. Give each side one held (or plucked) note.",
   bEmpty: "choose a recording or an instrument", bFile: "Sound file…", bLib: "From an instrument…", bCat: "group", bInst: "instrument", bNote: "key", bRecord: "Record this note", bRecording: "recording the note…", bWorking: "taking it apart…", bDies: "dies away by itself", bHolds: "steady",
   bMix: "How much B", bHow: ["Fixed", "Over time", "By velocity", "By key"], bFrom: "at the start", bTo: "in the end", bSoft: "played softly", bLoud: "played hard", bTime: "seconds to get there", bAtC: "at middle C", bPerOct: "each octave up adds", bOther: "also moved by", mixK: "mix",
@@ -191,7 +195,7 @@ const t = (k, ...a) => { const v = I18N[lang][k] || I18N.en[k] || k; return type
 const color = (name, a) => (window.muserColor ? window.muserColor(name, a) : getComputedStyle(document.documentElement).getPropertyValue(name).trim());
 const MAX_OSC = 4, OSC_T = ["position", "warp", "level", "pitch", "pan", "detune", "fm", "ring", "join", "spread", "phase", "stereo"];
 // 调制能去的地方：有几个振荡器就列几个的
-const TARGETS_ALL = ["pitch", "filter.cutoff", "filter.resonance", "sub.level", "noise.level", "level", "width"];
+const TARGETS_ALL = ["pitch", "filter.cutoff", "filter.resonance", "filter.morph", "filter.fm", "filter2.cutoff", "filter2.resonance", "filter2.morph", "sub.level", "noise.level", "level", "width"];
 const targetsNow = () => [...(P ? P.osc : [{}]).flatMap((o, n) => [...OSC_T, ...(o.blend ? ["mix"] : []), ...(o.drift ? ["layer", "drift"] : [])].map((k) => `osc${n + 1}.${k}`)), ...TARGETS_ALL, ...(cur && cur.vector ? ["vector.x", "vector.y", "vector.depth"] : [])];
 // 调频、调幅、环形调制、同步里的"另一个"是第几个（1 起）：写了 by 就是它；不写是下一个（最后一个的是第一个）
 const otherOf = (i) => { const o = P.osc[i], n = P.osc.length; return o.by ? o.by : n > 1 ? ((i + 1) % n) + 1 : 1; };
@@ -786,7 +790,7 @@ function modCard() {
 }
 function restCard() {
   return el("div", { class: "card edit" }, el("h2", {}, t("filter")),
-    pick(P.filter, "model", t("model"), L.filters), knob(P.filter, "cutoff", t("cutoff"), 20, 20000, 1, { log: true }), knob(P.filter, "resonance", t("resonance"), 0, 1, 0.01), knob(P.filter, "drive_db", t("drive"), 0, 36, 0.5), knob(P.filter, "keytrack", t("keytrack"), 0, 1, 0.01),
+    pick(P.filter, "model", t("model"), L.filters.map((m) => [m, t("filterNames")[m] || m]), { after: paintEditor }), knob(P.filter, "cutoff", t("cutoff"), 20, 20000, 1, { log: true }), knob(P.filter, "resonance", t("resonance"), 0, 1, 0.01), knob(P.filter, "drive_db", t("drive"), 0, 36, 0.5), knob(P.filter, "keytrack", t("keytrack"), 0, 1, 0.01),
     el("h2", { style: "margin-top:14px" }, t("sub")),
     knob(P.sub, "level", t("subLevel"), 0, 1, 0.01), knob(P.sub, "octave", t("subOct"), -2, 0, 1), pick(P.sub, "wave", t("wave"), [...new Set(["sine", "triangle", "square", "saw", P.sub.wave])]), knob(P.noise, "level", t("noise"), 0, 1, 0.01),
     el("h2", { style: "margin-top:14px" }, t("voice")),
@@ -923,7 +927,7 @@ let folds = {}; try { folds = JSON.parse(localStorage.getItem("muser-synth-folds
 const setFold = (k) => (v) => { folds[k] = v; try { localStorage.setItem("muser-synth-folds", JSON.stringify(folds)); } catch (_) {} };
 // —— 合成器的正面：一屏放下。上排振荡器和滤波器，中排包络、LFO、调制，底下是大旋钮和键盘；图和旋钮跟着正在响的音动 ——
 const TABS = ["sound", "mod", "fx", "arp", "layers"], ENVS = ["amp", "env2", "env3", "env4", "env5", "env6"], envKeys = () => ENVS.filter((k) => P.env[k]);
-let tab = "sound", oscPage = {}; try { const k = localStorage.getItem("muser-synth-tab"); if (TABS.includes(k)) tab = k; } catch (_) {}
+let tab = "sound", oscPage = {}, filterPage = 0; try { const k = localStorage.getItem("muser-synth-tab"); if (TABS.includes(k)) tab = k; } catch (_) {}
 function setTab(k) { tab = k; try { localStorage.setItem("muser-synth-tab", k); } catch (_) {} pick1 = null; selCable = -1; paintEditor(); }
 
 // 引擎报来的：正在响的那个音每样东西走到哪了（keys.rs 的 motion）。没在响就是空的
@@ -1047,26 +1051,50 @@ function oscPanel(i) {
         joined ? r(o.join, "amount", (t("joins")[o.join.mode] || o.join.mode).split(/[: ：（(]/)[0], 0, 1, 0, "join") : null, o.drift ? [r(o.drift, "layer", t("driftAt"), 0, 1, 0.5, "layer"), r(o.drift, "depth", t("driftDepth"), 0, 1, 1, "drift")] : null,
         ro() ? null : el("button", { class: "small quiet add", onclick: () => openDrawer({ title, build: () => [oscCard(i)] }) }, t("bendMore"))));
 }
-// 滤波器让多少声音过去（照引擎里那个状态变量滤波器算；k 越小越尖）
-function filterGain(model, k, cutoff, hz) {
-  const w = hz / cutoff, one = (q) => 1 / Math.hypot(1 - w * w, q * w), a = one(k), b = one(Math.max(1, k));
-  return model === "lp12" ? a : model === "lp24" ? a * b : model === "hp12" ? w * w * a : model === "hp24" ? w ** 4 * a * b : model === "bp12" ? w * a * Math.max(0.5, k) : model === "notch" ? Math.abs(1 - w * w) * a : 1;
+// 滤波器让多少声音过去（照引擎里那几个算，不算饱和；res 是共振，morph 是元音走到哪、梳状磨多少）
+const VOWELS = [[[650, 0], [1080, -4], [2650, -7], [3300, -10]], [[400, 0], [1700, -9], [2600, -9], [3300, -12]], [[290, 0], [1870, -11], [2800, -13], [3400, -15]], [[400, 0], [800, -5], [2600, -12], [3200, -14]], [[350, 0], [600, -9], [2700, -17], [3300, -20]]];
+const cx = { mul: (a, b) => [a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0]], add: (a, b) => [a[0] + b[0], a[1] + b[1]], inv: (a) => { const d = a[0] * a[0] + a[1] * a[1]; return [a[0] / d, -a[1] / d]; }, abs: (a) => Math.hypot(a[0], a[1]) };
+function filterGain(model, res, cutoff, hz, morph) {
+  const w = hz / cutoff, k = 2 * Math.max(0.02, Math.pow(1 - Math.min(0.98, res), 1.6)), one = (q) => 1 / Math.hypot(1 - w * w, q * w), a = one(k), b = one(Math.max(1, k));
+  if (model === "lp12") return a; if (model === "lp24") return a * b; if (model === "hp12") return w * w * a; if (model === "hp24") return w ** 4 * a * b;
+  if (model === "bp12") return w * a * Math.max(0.5, k); if (model === "notch") return Math.abs(1 - w * w) * a;
+  if (model === "ladder" || model === "ladder12") { const f = 4.1 * res, p = [1, w], p2 = cx.mul(p, p), all = cx.abs(cx.add(cx.mul(p2, p2), [f, 0])); return (1 + 0.6 * f) * (model === "ladder12" ? cx.abs(p2) : 1) / all; }
+  if (model === "diode") { const f = 18.1 * res, p = w * 1.195; let c = cx.inv([1, p]), whole = c; for (let i = 0; i < 3; i++) { c = cx.inv([2 - c[0], p - c[1]]); whole = cx.mul(whole, c); } return (1 + 0.6 * f) * cx.abs(whole) / cx.abs([1 + f * whole[0], f * whole[1]]); }
+  if (model === "ms20" || model === "ms20hp") return (model === "ms20" ? 1 : w * w) / Math.hypot(1 - w * w, (2 - 2.1 * res) * w);
+  if (model === "comb" || model === "comb-") { const keep = 0.998 * (1 - 0.7 * (1 - res) ** 2), d = 0.92 * morph, o = 2 * Math.PI * hz / 96000, worn = (1 - d) / Math.hypot(1 - d * Math.cos(o), d * Math.sin(o)), th = 2 * Math.PI * w * (model === "comb" ? 1 : 0.5), s = (model === "comb" ? 1 : -1) * keep * worn; return 1.6 * Math.pow(1 - keep, 0.25) / Math.hypot(1 - s * Math.cos(th), s * Math.sin(th)); }
+  if (model === "vowel") { const at = Math.min(1, Math.max(0, morph)) * 4, i = Math.min(3, Math.floor(at)), x = at - i; let sum = [0, 0];
+    for (let n = 0; n < 4; n++) { const [fa, ga] = VOWELS[i][n], [fb, gb] = VOWELS[i + 1][n], f = Math.exp(Math.log(fa) * (1 - x) + Math.log(fb) * x), q = 160 * (1 - 0.8 * res) * (1 + f / 4000) / f, v = hz / (f * cutoff / 1000), g = 10 ** ((ga * (1 - x) + gb * x) / 20);
+      sum = cx.add(sum, cx.mul([0, 2.5 * g * q * v], cx.inv([1 - v * v, q * v]))); } return cx.abs(sum); }
+  return 1;
 }
-function filterCanvas(height) {
-  const F = P.filter, lo = Math.log(20), hi = Math.log(20000), kOf = (r) => 2 * Math.max(0.02, Math.pow(1 - Math.min(0.98, r), 1.6));
-  const draw = (g, W, H, k, cut, line, fill) => { const y = (v) => Math.min(H + 4, Math.max(2, H * 0.36 - 20 * Math.log10(Math.max(1e-6, v)) * H / 66)); g.beginPath(); for (let x = 0; x <= W; x += 2) { const v = y(filterGain(F.model, k, cut, Math.exp(lo + (hi - lo) * x / W))); x ? g.lineTo(x, v) : g.moveTo(x, v); } g.strokeStyle = line; g.stroke(); if (fill) { g.lineTo(W, H); g.lineTo(0, H); g.closePath(); g.fillStyle = fill; g.fill(); } };
+const second = () => !!P.filter2 && P.filter2.model !== "off";
+function filterCanvas(F, which, height) {
+  const lo = Math.log(20), hi = Math.log(20000);
+  const draw = (g, W, H, res, cut, morph, line, fill) => { const y = (v) => Math.min(H + 4, Math.max(2, H * 0.36 - 20 * Math.log10(Math.max(1e-6, v)) * H / 66)); g.beginPath(); for (let x = 0; x <= W; x += 1) { const v = y(filterGain(F.model, res, cut, Math.exp(lo + (hi - lo) * x / W), morph)); x ? g.lineTo(x, v) : g.moveTo(x, v); } g.strokeStyle = line; g.stroke(); if (fill) { g.lineTo(W, H); g.lineTo(0, H); g.closePath(); g.fillStyle = fill; g.fill(); } };
   return canvas(height, (g, W, H) => {
     g.strokeStyle = color("--line"); g.lineWidth = 1; for (const hz of [100, 1000, 10000]) { const x = W * (Math.log(hz) - lo) / (hi - lo); g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); }
-    const m = now(), off = F.model === "off"; g.lineWidth = m && !off ? 1 : 2; draw(g, W, H, kOf(F.resonance), F.cutoff, color("--accent-2", off ? 0.35 : m ? 0.4 : 1), color("--accent-2", 0.1));
-    if (m && !off) { g.lineWidth = 2; draw(g, W, H, m.filter[1], m.filter[0], color("--accent-2"), color("--accent-2", 0.14)); }
+    const m = now(), off = F.model === "off", morph = F.morph || 0; g.lineWidth = m && !off ? 1 : 2; draw(g, W, H, F.resonance, F.cutoff, morph, color("--accent-2", off ? 0.35 : m ? 0.4 : 1), color("--accent-2", 0.1));
+    if (m && !off) { const [hz, res] = m[which]; g.lineWidth = 2; draw(g, W, H, res, hz, Math.min(1, Math.max(0, morph + (m.mods[which + ".morph"] || 0))), color("--accent-2"), color("--accent-2", 0.14)); }
   }, { live: true, down: (x, y, W, H) => { const c0 = Math.log(F.cutoff), r0 = F.resonance; return (x2, y2) => { F.cutoff = Math.round(Math.exp(Math.min(hi, Math.max(lo, c0 + (x2 - x) / W * (hi - lo))))); F.resonance = Math.round(Math.min(1, Math.max(0, r0 + (y - y2) / H)) * 100) / 100; rots.forEach((f) => f()); }; } });
 }
 function filterPanel() {
-  const F = P.filter, r = (obj, key, label, lo, hi, def, mod, extra = {}) => rot(obj, key, label, lo, hi, def, { colour: "var(--c)", mod, ...extra });
-  const model = el("select", { style: "flex:1;min-width:0", "aria-label": t("model"), disabled: ro() }, L.filters.map((m) => el("option", { value: m, selected: m === F.model }, m))); model.onchange = () => { F.model = model.value; touched(); };
-  return panel("filter", "--accent-2", [el("b", {}, t("filter")), model, more(t("sFilter"), () => [restCard()])], filterCanvas(tall(112)),
-    el("div", { class: "cells" }, cell(P.sub, "octave", t("subOct"), -2, 0, -1, { int: true }), cell(F, "drive_db", t("drive"), 0, 36, 0, { digits: 1 })),
-    el("div", { class: "grow" }), knobs(r(F, "cutoff", t("cutoff"), 20, 20000, 20000, "filter.cutoff", { log: true, live: (v, a) => v * Math.pow(2, a) }), r(F, "resonance", t("resonance"), 0, 1, 0, "filter.resonance"), r(F, "keytrack", t("keytrack"), 0, 1, 0), r(P.sub, "level", t("subLevel"), 0, 1, 0, "sub.level"), r(P.noise, "level", t("noise"), 0, 1, 0, "noise.level")));
+  const two = filterPage === 1, which = two ? "filter2" : "filter", F = P[which] || { model: "off", cutoff: 1000, resonance: 0.3, drive_db: 0, keytrack: 0 };
+  const r = (obj, key, label, lo, hi, def, mod, extra = {}) => rot(obj, key, label, lo, hi, def, { colour: "var(--c)", mod, ...extra });
+  const model = el("select", { style: "flex:1;min-width:0", "aria-label": `${t("filterNo", two ? 2 : 1)} · ${t("model")}`, disabled: ro() }, L.filters.map((m) => el("option", { value: m, selected: m === F.model }, t("filterNames")[m] || m)));
+  model.onchange = () => {
+    const comb = (m) => m.startsWith("comb"), was = F.model; F.model = model.value; P[which] = F;
+    // 梳状的截止就是音高：换上来的时候让它跟着键走
+    if (comb(F.model) && !comb(was)) { F.cutoff = 261.626; F.keytrack = 1; if (F.resonance < 0.5) F.resonance = 0.8; if (!F.morph) F.morph = 0.3; } else if (F.model === "vowel" && was !== "vowel") { F.cutoff = 1000; F.keytrack = 0; F.resonance = Math.max(F.resonance, 0.5); }
+    touched(); paintEditor();
+  };
+  const morph = F.model === "vowel" ? t("morphVowel") : F.model.startsWith("comb") ? t("morphComb") : null;
+  const route = two ? el("select", { "aria-label": t("routeT"), title: t("routeT"), disabled: ro() }, [["", "after1"], ["1", "beside1"]].map(([v, k]) => el("option", { value: v, selected: !!v === !!F.parallel }, t(k)))) : null;
+  if (route) route.onchange = () => { F.parallel = !!route.value; touched(); };
+  const off = two && F.model === "off";
+  return panel("filter", "--accent-2", [el("b", {}, t("filter")), model, more(t("sFilter"), () => [restCard()])], filterCanvas(F, which, tall(112)),
+    el("div", { class: "cells" }, two ? null : cell(P.sub, "octave", t("subOct"), -2, 0, -1, { int: true }), off ? null : cell(F, "drive_db", t("drive"), 0, 36, 0, { digits: 1 }), two ? (off ? null : route) : cell(F, "fm", t("filterFm"), 0, 8, 0, { digits: 1 })),
+    el("div", { class: "pages" }, [0, 1].map((n) => el("button", { class: (n === filterPage ? "on" : "") + (n && second() ? " used" : ""), "aria-pressed": String(n === filterPage), onclick: () => { filterPage = n; paintEditor(); } }, t("filterNo", n + 1)))),
+    off ? null : knobs(r(F, "cutoff", t("cutoff"), 20, 20000, 20000, which + ".cutoff", { log: true, live: (v, a) => v * Math.pow(2, a) }), r(F, "resonance", t("resonance"), 0, 1, 0, which + ".resonance"), morph ? r(F, "morph", morph, 0, 1, 0, which + ".morph") : null, r(F, "keytrack", t("keytrack"), 0, 1, 0), two ? null : [r(P.sub, "level", t("subLevel"), 0, 1, 0, "sub.level"), r(P.noise, "level", t("noise"), 0, 1, 0, "noise.level")]));
 }
 // 包络：拖三个点；响着的时候一个亮点沿着线走
 function envCanvas(e, n, height) {
@@ -1090,7 +1118,7 @@ function envCanvas(e, n, height) {
   } });
 }
 // 还没接到哪儿的：选一个地方就接上
-const wireBy = (target) => (target === "filter.cutoff" ? 1.5 : target === "pitch" ? 0.3 : /\.pitch$/.test(target) ? 12 : 0.4);
+const wireBy = (target) => (/^filter2?\.cutoff$/.test(target) ? 1.5 : target === "pitch" ? 0.3 : /\.pitch$/.test(target) ? 12 : 0.4);
 function wireTo(source) {
   if (ro()) return el("span", { class: "muted small" }, t("notWired"));
   const s = el("select", { class: "wire-to", "aria-label": `${source} ${t("wireTo")}` }, el("option", { value: "" }, t("wireTo")), allTargets().map((x) => el("option", { value: x }, x)));
@@ -1198,7 +1226,7 @@ function synthCables() {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"); svg.id = "cables";
   return el("div", {}, el("p", { class: "muted small" }, t("backHintSynth")), el("div", { class: "rack back", id: "rackBox" },
     ...P.osc.map((_, n) => back("osc" + n, `${t("sOsc")} ${n + 1}`, ["instrument", "OSC"], oscIns(n + 1), [])),
-    back("filter", t("sFilter"), ["effect", "FILTER"], [["filter.cutoff", "cutoff"], ["filter.resonance", "resonance"], ["sub.level", "sub"], ["noise.level", "noise"], ["pitch", "pitch"], ["level", "level"], ["width", "width"]], []),
+    back("filter", t("sFilter"), ["effect", "FILTER"], [["filter.cutoff", "cutoff"], ["filter.resonance", "resonance"], ["filter.morph", "morph"], ["filter.fm", "fm"], ...(second() ? ["cutoff", "resonance", "morph"].map((k) => ["filter2." + k, k + " 2"]) : []), ["sub.level", "sub"], ["noise.level", "noise"], ["pitch", "pitch"], ["level", "level"], ["width", "width"]], []),
     back("env", t("sEnv"), ["lfo", "ENV"], [], envKeys().slice(1).map((k) => [k, k])),
     back("lfo", t("sLfo"), ["lfo", "LFO"], [], P.lfo.map((_, i) => ["lfo" + (i + 1), "lfo" + (i + 1)])),
     back("mod", t("sMod"), ["mix", "MOD"], [], [...P.macros.filter((m) => m.name).map((m) => [m.name, m.name]), ["velocity", "velocity"], ["key", "key"], ["wheel", "wheel"], ["bend", "bend"], ["pressure", "pressure"], ["random", "random"]]), svg));

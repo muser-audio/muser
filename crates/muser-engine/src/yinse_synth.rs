@@ -20,6 +20,7 @@ use std::sync::{Arc, Mutex};
 use manguebyte::dsp::wavetable::Wavetable;
 
 use crate::drift::{Drift, DriftState, Sheet, Turn};
+use crate::synth_filter::{Cell, Coef};
 use crate::vector::{Vector, VectorState};
 use manguebyte::midi::MidiMessage;
 use manguebyte::prelude::{AudioBuffer, NoteRef, ProcessSpec};
@@ -32,9 +33,9 @@ use crate::instrument::Playable;
 pub const FORMAT: &str = "muser-yinse-synth";
 /// `yinse:` 后面这样开头的是一张波表。
 pub const WAVETABLE: &str = "wavetable/";
-/// 2：最多四个振荡器、`by`（0.10.1）。3：`splice`（0.10.2）。用到这些的文件写上，老的 muser 读到会说"更新 muser"，不会读错。
+/// 2：最多四个振荡器、`by`（0.10.1）。3：`splice`（0.10.2）。4：有脾气的滤波器、第二个滤波器。用到这些的文件写上，老的 muser 读到会说"更新 muser"，不会读错。
 /// 0.10.1 不看带层的文件最外面的版本，只看每层的：用 `splice` 的文件在一层里也写 3。
-pub const VERSION: u32 = 3;
+pub const VERSION: u32 = 4;
 /// 弯音轮满偏几个半音（和提取的乐器一样：音符的 `bend` 最多两个八度）。
 pub const BEND_RANGE: f64 = 24.0;
 /// 调制多久算一次（两倍采样率下的样本数）。
@@ -360,7 +361,7 @@ pub struct Noise {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Filter {
-    /// off / lp12 / lp24 / hp12 / hp24 / bp12 / notch。
+    /// 见 [`FILTERS`]。
     pub model: String,
     pub cutoff: f64,
     /// 0…1。
@@ -369,11 +370,26 @@ pub struct Filter {
     pub drive_db: f64,
     /// 截止频率跟着键位走多少（1 = 高一个八度截止也高一个八度；以 C4 为准）。
     pub keytrack: f64,
+    /// 元音走到哪（0 a … 1 u）；梳状的高处每绕一圈磨掉多少。别的不管。
+    #[serde(skip_serializing_if = "is_zero")]
+    pub morph: f64,
+    /// 第一个振荡器一个样本一个样本地推截止，最多几个八度。
+    #[serde(skip_serializing_if = "is_zero")]
+    pub fm: f64,
+    /// 只管 `filter2`：和第一个并排（各滤各的再加起来），不然是接在它后面。
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub parallel: bool,
+}
+
+impl Filter {
+    fn is_off(&self) -> bool {
+        self.model == "off"
+    }
 }
 
 impl Default for Filter {
     fn default() -> Self {
-        Self { model: "off".into(), cutoff: 20_000.0, resonance: 0.0, drive_db: 0.0, keytrack: 0.0 }
+        Self { model: "off".into(), cutoff: 20_000.0, resonance: 0.0, drive_db: 0.0, keytrack: 0.0, morph: 0.0, fm: 0.0, parallel: false }
     }
 }
 
@@ -525,6 +541,8 @@ pub struct SynthPatch {
     pub noise: Noise,
     #[serde(default)]
     pub filter: Filter,
+    #[serde(default, skip_serializing_if = "Filter::is_off")]
+    pub filter2: Filter,
     #[serde(default)]
     pub env: Envs,
     #[serde(default)]
@@ -1048,8 +1066,8 @@ fn build(doc: Value, path: &Path, mut deps: Vec<(PathBuf, String)>) -> Result<Lo
             return Err(format!("'{origin}': osc[{i}].snap: notes is a list of semitones above the root (0 … 11), at least one; root is 0 (C) … 11 (B), or left out: the key played"));
         }
     }
-    if !FILTERS.contains(&patch.filter.model.as_str()) {
-        return Err(format!("'{origin}': filter.model '{}' (there are: {})", patch.filter.model, FILTERS.join(", ")));
+    if let Some((at, f)) = [("filter", &patch.filter), ("filter2", &patch.filter2)].into_iter().find(|(_, f)| !FILTERS.contains(&f.model.as_str())) {
+        return Err(format!("'{origin}': {at}.model '{}' (there are: {})", f.model, FILTERS.join(", ")));
     }
     if patch.lfo.len() > MAX_LFO || patch.macros.len() > 4 {
         return Err(format!("'{origin}': at most {MAX_LFO} LFOs and four macros"));
@@ -1140,9 +1158,9 @@ fn build(doc: Value, path: &Path, mut deps: Vec<(PathBuf, String)>) -> Result<Lo
 }
 
 pub const WARPS: &[&str] = &["", "sync", "bend", "squeeze", "mirror", "quantize", "asym"];
-pub const FILTERS: &[&str] = &["off", "lp12", "lp24", "hp12", "hp24", "bp12", "notch"];
+pub use crate::synth_filter::FILTERS;
 const SOURCES: &str = "env2, env3 (env4 … env6 once they are written in `env`), lfo1 … lfo12 (as many as there are), velocity, key, wheel, bend (the pitch wheel), pressure (aftertouch), random, macro1 … macro4 (or a macro's name)";
-const TARGETS: &str = "osc1.position, osc1.warp, osc1.level, osc1.pitch, osc1.pan, osc1.detune, osc1.fm, osc1.ring, osc1.join, osc1.spread (how far apart its unison voices sit), osc1.phase (cycles; heard against another oscillator), osc1.stereo (left and right that many cycles apart), osc1.layer and osc1.drift (tables stacked with `drift`: which one, how far it wanders), osc1.mix (a blend: 0 all a, 1 all b) (and osc2.… to osc4.…), pitch, filter.cutoff, filter.resonance, sub.level, noise.level, level, width (-1 mono, 0 as it is, 1 twice as wide); vector.x, vector.y, vector.depth (from a macro, an LFO, the wheel or the pressure); \
+const TARGETS: &str = "osc1.position, osc1.warp, osc1.level, osc1.pitch, osc1.pan, osc1.detune, osc1.fm, osc1.ring, osc1.join, osc1.spread (how far apart its unison voices sit), osc1.phase (cycles; heard against another oscillator), osc1.stereo (left and right that many cycles apart), osc1.layer and osc1.drift (tables stacked with `drift`: which one, how far it wanders), osc1.mix (a blend: 0 all a, 1 all b) (and osc2.… to osc4.…), pitch, filter.cutoff, filter.resonance, filter.morph (the vowel; how dull a comb), filter.fm, filter2.cutoff, filter2.resonance, filter2.morph, sub.level, noise.level, level, width (-1 mono, 0 as it is, 1 twice as wide); vector.x, vector.y, vector.depth (from a macro, an LFO, the wheel or the pressure); \
     an effect's parameter: effects1.mix (this layer's first effect), common1.…, aux1.… (from the same)";
 
 /// 一张波表怎么来：库里的一张（`"yinse:wavetable/<作者>/<名字>"`）、一个 wav（`{ "wav": … }`），或者一份文字的描述
@@ -1266,6 +1284,7 @@ const A_SPREAD: usize = 12 * MAX_OSC;
 const A_PHASE: usize = 13 * MAX_OSC;
 const A_STEREO: usize = 14 * MAX_OSC;
 const A_ALL: usize = 15 * MAX_OSC;
+const A_END: usize = A_ALL + 12;
 /// 调制里除了 `effects`（0）、`common`（1）、`aux`（2）以外的一串：四角的点。
 const VECTOR: u8 = 3;
 
@@ -1289,6 +1308,11 @@ enum Target {
     Pitch,
     Cutoff,
     Resonance,
+    Morph,
+    Push,
+    Cutoff2,
+    Resonance2,
+    Morph2,
     SubLevel,
     NoiseLevel,
     Level,
@@ -1321,6 +1345,11 @@ impl Target {
             Self::NoiseLevel => A_ALL + 4,
             Self::Level => A_ALL + 5,
             Self::Width => A_ALL + 6,
+            Self::Morph => A_ALL + 7,
+            Self::Push => A_ALL + 8,
+            Self::Cutoff2 => A_ALL + 9,
+            Self::Resonance2 => A_ALL + 10,
+            Self::Morph2 => A_ALL + 11,
         }
     }
     fn parse(s: &str, oscs: usize) -> Option<Self> {
@@ -1344,6 +1373,11 @@ impl Target {
                 (Some(i), _, "stereo") => Self::Stereo(i),
                 (None, "filter", "cutoff") => Self::Cutoff,
                 (None, "filter", "resonance") => Self::Resonance,
+                (None, "filter", "morph") => Self::Morph,
+                (None, "filter", "fm") => Self::Push,
+                (None, "filter2", "cutoff") => Self::Cutoff2,
+                (None, "filter2", "resonance") => Self::Resonance2,
+                (None, "filter2", "morph") => Self::Morph2,
                 (None, "sub", "level") => Self::SubLevel,
                 (None, "noise", "level") => Self::NoiseLevel,
                 _ => return None,
@@ -1596,26 +1630,6 @@ impl EnvState {
     }
 }
 
-/// 零延迟的状态变量滤波器（一节 12 dB）。
-#[derive(Clone, Copy, Default)]
-struct Svf {
-    s1: f64,
-    s2: f64,
-}
-
-impl Svf {
-    /// 返回（低通、带通、高通）。g = tan(π·fc/fs)，k = 1/Q。
-    #[inline]
-    fn tick(&mut self, x: f64, g: f64, k: f64) -> (f64, f64, f64) {
-        let hp = (x - (k + g) * self.s1 - self.s2) / (1.0 + g * (g + k));
-        let bp = g * hp + self.s1;
-        let lp = g * bp + self.s2;
-        self.s1 = g * hp + bp;
-        self.s2 = g * bp + lp;
-        (lp, bp, hp)
-    }
-}
-
 #[derive(Clone)]
 struct OscState {
     phase: [f64; MAX_UNISON],
@@ -1716,22 +1730,23 @@ struct Voice {
     since_off: f64,
     osc: Vec<OscState>,
     sub_phase: f64,
-    filt: [[Svf; 2]; 2],
+    /// 每个声道两个滤波器。
+    filt: [[Cell; 2]; 2],
     pink: [f64; 3],
     rng: Rng,
     /// 这一段调制里用的量。
     sub_inc: f64,
     sub_level: f64,
     noise_level: f64,
-    g: f64,
-    k: f64,
+    coef: [Coef; 2],
+    push: f64,
     amp: f64,
     amp_prev: f64,
     /// 这个音两边的差放大几倍（`width`）：这一段从多少走到多少。
     width: (f64, f64),
     last: [f64; MAX_OSC],
     /// 这一段的调制、LFO（走到一圈的几成、现在的值）：给编辑页看的（[`Motion`]）。
-    add: [f64; A_ALL + 8],
+    add: [f64; A_END],
     lfo_now: [(f64, f64); MAX_LFO],
 }
 
@@ -1847,8 +1862,9 @@ pub struct Motion {
     pub osc: Vec<f64>,
     /// 叠着几张波表的（`drift`）：现在飘到第几层（0 第一张、1 最后一张）。
     pub layer: Vec<Option<f64>>,
-    /// 滤波器：截止多少 Hz、状态变量滤波器的 k（越小越尖）。
+    /// 两个滤波器：截止多少 Hz、共振多少。
     pub filter: (f64, f64),
+    pub filter2: (f64, f64),
     /// 调制的每个去处现在被推了多少（`filter.cutoff` 是八度，`pitch` 是半音）。
     pub mods: std::collections::BTreeMap<String, f64>,
 }
@@ -1978,19 +1994,19 @@ impl YinseSynth {
             since_off: 0.0,
             osc,
             sub_phase: 0.0,
-            filt: [[Svf::default(); 2]; 2],
+            filt: Default::default(),
             pink: [0.0; 3],
             rng: Rng(seed | 1),
             sub_inc: 0.0,
             sub_level: 0.0,
             noise_level: 0.0,
-            g: 0.0,
-            k: 1.0,
+            coef: Default::default(),
+            push: 0.0,
             amp: 0.0,
             amp_prev: 0.0,
             width: (1.0, 1.0),
             last: [0.0; MAX_OSC],
-            add: [0.0; A_ALL + 8],
+            add: [0.0; A_END],
             lfo_now: [(0.0, 0.0); MAX_LFO],
         }
     }
@@ -2044,7 +2060,8 @@ impl YinseSynth {
             lfo: v.lfo_now[..p.lfo.len()].to_vec(),
             osc: osc.collect(),
             layer: v.osc.iter().map(|o| o.drift.as_ref().map(|d| d.layer_now())).collect(),
-            filter: (v.g.atan() * self.sr * 2.0 / PI, v.k),
+            filter: v.coef[0].shown(),
+            filter2: v.coef[1].shown(),
             mods: mods.collect(),
         })
     }
@@ -2112,7 +2129,7 @@ impl YinseSynth {
         v.lfo_age += dt;
         v.since_off += dt;
         // 调制矩阵
-        let mut add = [0.0f64; A_ALL + 8];
+        let mut add = [0.0f64; A_END];
         for (wire, t) in &loaded.mods {
             add[t.slot()] += wire.value(1.0 + play[3], |s| match s {
                 Source::Env(i) => env[i],
@@ -2216,10 +2233,16 @@ impl YinseSynth {
         v.sub_level = (p.sub.level + add[A_ALL + 3]).max(0.0);
         v.noise_level = (p.noise.level + add[A_ALL + 4]).max(0.0);
         // 滤波器
-        let cutoff = p.filter.cutoff * self.params.cutoff * 2f64.powf(3.0 * play[0] + add[A_ALL + 1] + p.filter.keytrack * (v.pitch + bend - 60.0) / 12.0);
-        v.g = (PI * cutoff.clamp(20.0, sr2 * 0.45) / sr2).tan();
-        let res = (p.filter.resonance + self.params.resonance + add[A_ALL + 2]).clamp(0.0, 0.98);
-        v.k = 2.0 * (1.0 - res).powf(1.6).max(0.02);
+        for (i, (f, [cut, res, morph])) in [(&p.filter, [1, 2, 7]), (&p.filter2, [9, 10, 11])].into_iter().enumerate() {
+            let mut model = FILTERS.iter().position(|m| *m == f.model).unwrap_or(0);
+            // 大旋钮"亮度"往暗拧、这件音色又没开滤波器：借一个 12 dB 的低通（截止从 20 kHz 往下走）
+            if i == 0 && model == 0 && play[0] < 0.0 {
+                model = 1;
+            }
+            let cutoff = f.cutoff * self.params.cutoff * 2f64.powf(3.0 * play[0] + add[A_ALL + cut] + f.keytrack * (v.pitch + bend - 60.0) / 12.0);
+            v.coef[i] = Coef::new(model, cutoff, f.resonance + self.params.resonance + add[A_ALL + res], f.morph + add[A_ALL + morph], f.drive_db, sr2);
+        }
+        v.push = p.filter.fm + add[A_ALL + 8];
         // 音量：包络 × 力度 × 总量
         let vel = 1.0 - p.velocity + p.velocity * v.velocity * v.velocity * 1.6;
         v.amp_prev = v.amp;
@@ -2233,12 +2256,7 @@ impl YinseSynth {
     /// 算一个音的一段（两倍采样率下的 n 个样本），加到 out 里。
     fn render_voice(&mut self, vi: usize, out: &mut [[f64; 2]]) {
         let (p, loaded) = (&self.loaded.patch, self.loaded);
-        let mut filter = FILTERS.iter().position(|f| *f == p.filter.model).unwrap_or(0);
-        // 大旋钮"亮度"往暗拧、这件音色又没开滤波器：借一个 12 dB 的低通（截止从 20 kHz 往下走）
-        if filter == 0 && self.params.play[0] < 0.0 {
-            filter = 1;
-        }
-        let drive = 10f64.powf(p.filter.drive_db / 20.0);
+        let (filtered, second) = (!p.filter.is_off() || self.params.play[0] < 0.0, !p.filter2.is_off());
         let sub_wave = match p.sub.wave.as_str() {
             "triangle" => 1,
             "square" => 2,
@@ -2524,20 +2542,14 @@ impl YinseSynth {
                 l += w * v.noise_level;
                 r += w * v.noise_level;
             }
-            if filter != 0 {
-                for (c, x) in [&mut l, &mut r].into_iter().enumerate() {
-                    let mut s = *x * drive;
-                    if drive > 1.001 {
-                        s = s.tanh();
-                    }
-                    let (lp, bp, hp) = v.filt[c][0].tick(s, v.g, v.k);
-                    *x = match filter {
-                        1 => lp,
-                        2 => v.filt[c][1].tick(lp, v.g, v.k.max(1.0)).0,
-                        3 => hp,
-                        4 => v.filt[c][1].tick(hp, v.g, v.k.max(1.0)).2,
-                        5 => bp * v.k.max(0.5),
-                        _ => lp + hp,
+            if filtered || second {
+                let push = v.push * v.last[0];
+                for (cells, x) in v.filt.iter_mut().zip([&mut l, &mut r]) {
+                    let one = if filtered { cells[0].tick(&v.coef[0], *x, push) } else { *x };
+                    *x = match second {
+                        false => one,
+                        true if p.filter2.parallel => 0.7 * (one + cells[1].tick(&v.coef[1], *x, push)),
+                        true => cells[1].tick(&v.coef[1], one, push),
                     };
                 }
             }
@@ -2629,7 +2641,7 @@ impl YinseSynth {
         if !running {
             v.fade = Fade::OPEN;
             v.sub_phase = 0.0;
-            v.filt = [[Svf::default(); 2]; 2];
+            v.filt.iter_mut().flatten().for_each(Cell::clear);
             v.amp = 0.0;
             v.amp_prev = 0.0;
             v.last = [0.0; MAX_OSC];
@@ -3681,6 +3693,27 @@ mod tests {
         assert!(rms(&y[40_000..]) < 1e-4, "silent after the release");
         // 齐奏散开了：左右不一样
         assert!(y[4800..9600].iter().any(|s| (s[0] - s[1]).abs() > 1e-3));
+    }
+
+    #[test]
+    fn two_filters_in_a_row_or_side_by_side() {
+        // 低通接高通只剩中间一点；并排是低处加高处
+        let of = |rest: &str| {
+            let text = format!(
+                r#"{{ "format": "muser-yinse-synth", "version": 4, "name": "f", "tables": {{ "a": "saw" }}, "osc": [{{ "table": "a", "level": 0.5 }}],
+                "env": {{ "amp": {{ "attack": 0.001, "sustain": 1 }} }}, "filter": {{ "model": "ladder", "cutoff": 200 }}, "filter2": {{ "model": "hp24", "cutoff": 4000 {rest} }} }}"#
+            );
+            let inst: &'static Instrument = Box::leak(Box::new(parse(&text, Path::new("/tmp/f.yinse.json")).unwrap()));
+            let y = play(&inst.layers[0].loaded, &[48], 0.5);
+            (y[4800..19_200].iter().map(|v| f64::from(v[0]).powi(2)).sum::<f64>() / 14_400.0).sqrt()
+        };
+        let (row, beside) = (of(""), of(r#", "parallel": true"#));
+        assert!(beside > 20.0 * row && row > 0.0, "{row} {beside}");
+        let bad = parse(&PATCH.replacen(r#""name""#, r#""filter2": { "model": "wah" }, "name""#, 1), Path::new("/tmp/f.yinse.json"));
+        assert!(bad.err().unwrap().contains("filter2.model 'wah'"));
+        for t in ["filter.morph", "filter.fm", "filter2.cutoff", "filter2.resonance", "filter2.morph"] {
+            assert!(Target::parse(t, 1).is_some(), "{t}");
+        }
     }
 
     /// 一个 16 位单声道的 wav：`frames` 帧，每帧 `len` 个样本，第 k 帧是第 k+1 个泛音的正弦，幅度 `amp`。
