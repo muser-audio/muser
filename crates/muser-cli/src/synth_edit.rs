@@ -86,16 +86,24 @@ fn needs_v3(v: &Value) -> bool {
         || v["layers"].as_array().is_some_and(|l| l.iter().any(needs_v3))
 }
 
-/// 有脾气的滤波器、第二个滤波器、共鸣体（0.10.2 没有）。
+/// 有脾气的滤波器、第二个滤波器、共鸣体、拆开的泛音（0.10.2 没有）。
 fn needs_v4(v: &Value) -> bool {
     let old = ["off", "lp12", "lp24", "hp12", "hp24", "bp12", "notch"];
     v["filter2"].is_object()
         || v["body"].is_object()
+        || v["osc"].as_array().is_some_and(|o| o.iter().any(|o| o["partials"].is_object()))
         || v["filter"]["model"].as_str().is_some_and(|m| !old.contains(&m))
         || ["morph", "fm", "parallel"].iter().any(|k| !v["filter"][*k].is_null())
         || v["mod"].as_array().is_some_and(|m| {
-            m.iter()
-                .any(|m| m["target"].as_str().is_some_and(|t| t.starts_with("filter2.") || t.starts_with("body.") || t == "filter.morph" || t == "filter.fm"))
+            m.iter().any(|m| {
+                m["target"].as_str().is_some_and(|t| {
+                    t.starts_with("filter2.")
+                        || t.starts_with("body.")
+                        || t == "filter.morph"
+                        || t == "filter.fm"
+                        || t.split_once('.').is_some_and(|(_, k)| ys::PARTIAL_MOVES.contains(&k))
+                })
+            })
         })
         || v["layers"].as_array().is_some_and(|l| l.iter().any(needs_v4))
 }
@@ -203,7 +211,7 @@ pub(crate) fn list(state: &State) -> Value {
     }
     json!({ "home": state.home.display().to_string(), "beside": state.beside.display().to_string(), "project": state.project.as_ref().map(|p| p.display().to_string()),
         "mine": mine, "library": library, "wavetables": tables,
-        "live": cfg!(feature = "device"), "basic": ["sine", "triangle", "saw", "square"], "warps": ys::WARPS, "joins": ys::JOINS, "shapes": ys::LFO_SHAPES, "scales": ys::SCALES, "max_lfo": ys::MAX_LFO, "drifts": muser_engine::drift::DRIFTS, "paths": muser_engine::vector::PATHS, "moves": muser_engine::moves::MOVES.iter().map(|m| m.0).collect::<Vec<_>>(), "explore": muser_engine::synth_explore::KINDS.iter().map(|k| k.0).collect::<Vec<_>>(), "filters": ys::FILTERS,
+        "live": cfg!(feature = "device"), "basic": ["sine", "triangle", "saw", "square"], "warps": ys::WARPS, "joins": ys::JOINS, "shapes": ys::LFO_SHAPES, "scales": ys::SCALES, "max_lfo": ys::MAX_LFO, "drifts": muser_engine::drift::DRIFTS, "paths": muser_engine::vector::PATHS, "moves": muser_engine::moves::MOVES.iter().map(|m| m.0).collect::<Vec<_>>(), "explore": muser_engine::synth_explore::KINDS.iter().map(|k| k.0).collect::<Vec<_>>(), "filters": ys::FILTERS, "partials": ys::Partials::default(), "partial_moves": ys::PARTIAL_MOVES,
         "body": { "shapes": ys::BODY_SHAPES, "plays": ys::BODY_PLAYS, "new": ys::Body::default(), "ratios": ys::BODY_SHAPES[1..].iter().map(|s| (*s, ys::body_ratios(s, 40))).collect::<std::collections::BTreeMap<_, _>>() } })
 }
 
@@ -1752,6 +1760,8 @@ mod tests {
         assert!(of(json!({ "body": { "shape": "off" } }))["body"].is_null());
         assert_eq!(of(json!({ "body": { "shape": "bell" } }))["version"], 4);
         assert_eq!(of(json!({ "mod": [{ "source": "lfo1", "target": "body.at", "amount": 1 }] }))["version"], 4);
+        assert_eq!(of(json!({ "osc": [{ "partials": {} }] }))["version"], 4);
+        assert_eq!(of(json!({ "mod": [{ "source": "lfo1", "target": "osc2.stretch", "amount": 1 }] }))["version"], 4);
         // 照着别人的：把人家的第二个滤波器关掉，要写下来
         assert_eq!(of(json!({ "base": "yinse:synth/a/b", "filter2": { "model": "off" } }))["filter2"]["model"], "off");
         let two = of(json!({ "layers": [{ "filter2": { "model": "vowel" } }, { "lfo": [{ "shape": "wander" }] }] }));

@@ -383,6 +383,12 @@ pub fn show_text(cur: &Value) -> String {
                     num(&d["spread"])
                 );
             }
+            if let Some(p) = o["partials"].as_object() {
+                line += ", harmonics apart:";
+                for (k, v) in p.iter().filter(|(k, v)| !matches!(k.as_str(), "seed" | "damp" | "rate") && v.as_f64() != Some(0.0) && **v != json!([])) {
+                    line += &format!(" {k} {}", if v.is_array() { v.to_string() } else { num(v) });
+                }
+            }
             if let Some(notes) = o["snap"]["notes"].as_array() {
                 let name = ys::SCALES.iter().find(|s| json!(s.1) == o["snap"]["notes"]).map_or_else(|| json!(notes).to_string(), |s| s.0.to_string());
                 line +=
@@ -1160,11 +1166,13 @@ pub fn set(instrument: &str, sets: &[String], project: Option<&str>, no_check: b
             for l in targets {
                 let p = &mut cur["stack"][l]["patch"];
                 // 没合并过、没叠过波表的文件里没有这两格：先放上
-                if let Some((osc, what)) = [".join", ".drift"].iter().find_map(|w| path.split_once(&format!("{w}.")).map(|(o, _)| (o, *w))) {
+                if let Some((osc, what)) = [".join", ".drift", ".partials"].iter().find_map(|w| path.split_once(&format!("{w}.")).map(|(o, _)| (o, *w))) {
                     let at = walk(p, &format!("{osc}{w}", w = what))?;
                     if !at.is_object() {
                         *at = if what == ".join" {
                             serde_json::to_value(ys::Join::default())?
+                        } else if what == ".partials" {
+                            serde_json::to_value(ys::Partials::default())?
                         } else {
                             serde_json::to_value(muser_engine::drift::Drift::default())?
                         };
@@ -1198,7 +1206,7 @@ pub fn set(instrument: &str, sets: &[String], project: Option<&str>, no_check: b
                         let key = format!("t{}", n + 1);
                         p["tables"][&key] = value_of(rhs);
                         *walk(p, &format!("{osc}.table"))? = json!(key);
-                    } else if path.ends_with(".blend") && matches!(rhs, "off" | "none") {
+                    } else if (path.ends_with(".blend") || path.ends_with(".partials")) && matches!(rhs, "off" | "none") {
                         *walk(p, path)? = Value::Null;
                     } else if path.ends_with(".snap") {
                         *walk(p, path)? = snap_of(rhs)?;

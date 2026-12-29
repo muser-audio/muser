@@ -146,6 +146,7 @@ pub fn random(kind: &str, d: &mut Dice, tables: &[String]) -> Value {
         "env": { "amp": amp, "env2": { "attack": if short { 0.001 } else { d.log(0.01, 1.5) }, "decay": if short { d.log(0.04, 0.5) } else { d.log(0.3, 2.5) }, "sustain": if short { 0.0 } else { d.range(0.0, 0.8) }, "release": 0.3 } },
         "lfo": lfos, "mod": mods, "voice": if matches!(kind, "bass" | "lead") { json!({ "mono": true, "legato": kind == "lead", "glide": if kind == "lead" { 0.03 } else { 0.0 } }) } else { json!({ "polyphony": 8 }) } });
     ringing(kind, &mut doc, d);
+    apart(kind, &mut doc, d);
     second_filter(kind, &mut doc, d);
     if kind == "tune" {
         plays_itself(&mut doc, d);
@@ -200,6 +201,44 @@ fn ringing(kind: &str, v: &mut Value, d: &mut Dice) {
         (v["env"]["amp"]["sustain"], v["env"]["amp"]["release"]) = (json!(1.0), json!(d.log(0.15, 1.5)));
     }
     v["filter"]["cutoff"] = json!(d.log(1500.0, 14_000.0));
+}
+
+/// 有时候把听得见的那个振荡器拆成泛音：铁的、一个键一个和弦、一团云、一个个进来。拆开了用不上的（扭曲、调频、叠着的波表）去掉。
+fn apart(kind: &str, v: &mut Value, d: &mut Dice) {
+    if !d.chance(0.25) {
+        return;
+    }
+    let short = matches!(kind, "bass" | "pluck" | "tune");
+    let mut p = json!({ "seed": (d.unit() * 1000.0) as u32, "wide": d.range(0.2, 1.0) });
+    let (to, much) = match *d.pick(if short { &["metal", "metal", "chord"][..] } else { &["metal", "chord", "cloud", "roll"] }) {
+        "metal" => {
+            p[*d.pick(&["stretch", "shift"])] = json!(d.range(0.02, 0.5));
+            ("stretch", d.range(-0.1, 0.2))
+        }
+        "chord" => {
+            p["notes"] = json!(d.pick(&[[0, 3, 7, 10], [0, 4, 7, 11], [0, 2, 7, 9], [0, 5, 7, 10]]));
+            p["pull"] = json!(1.0);
+            ("pull", d.range(-1.0, 0.0))
+        }
+        "cloud" => {
+            (p["scatter"], p["breathe"], p["rate"]) = (json!(d.range(0.05, 0.6)), json!(d.range(0.4, 1.0)), json!(d.log(0.2, 5.0)));
+            ("scatter", d.range(-0.3, 0.5))
+        }
+        _ => {
+            (p["roll"], p["breathe"]) = (json!(d.range(-1.5, 1.5)), json!(d.range(0.0, 0.6)));
+            ("shift", d.range(-0.2, 0.3))
+        }
+    };
+    if short || d.chance(0.3) {
+        (p["decay"], p["damp"]) = (json!(d.log(0.6, 8.0)), json!(d.range(0.1, 0.6)));
+    }
+    let o = v["osc"][0].as_object_mut().expect("at least one oscillator");
+    ["fm", "warp", "drift"].iter().for_each(|k| drop(o.remove(*k)));
+    o.insert("partials".into(), p);
+    if let Some(m) = v["mod"].as_array_mut() {
+        m.retain(|m| !["osc1.fm", "osc1.warp", "osc1.layer"].iter().any(|t| m["target"] == *t));
+    }
+    add(v, "mod", json!({ "source": if short { "env2" } else { "lfo2" }, "target": format!("osc1.{to}"), "amount": much }));
 }
 
 /// 偶尔再接一个滤波器：会说话的元音，或者跟着音高走的一根弦、一根管。慢慢变的跟着第二条 LFO 走，短的跟着起音走。
@@ -357,6 +396,13 @@ const GENES: &[(&str, f64, f64, bool)] = &[
     ("osc/*/drift/depth", 0.0, 1.0, false),
     ("osc/*/drift/spread", 0.0, 1.0, false),
     ("osc/*/drift/rate", 0.05, 14.0, true),
+    ("osc/*/partials/stretch", -0.3, 0.6, false),
+    ("osc/*/partials/shift", 0.0, 1.0, false),
+    ("osc/*/partials/scatter", 0.0, 1.0, false),
+    ("osc/*/partials/pull", 0.0, 1.0, false),
+    ("osc/*/partials/decay", 0.3, 12.0, true),
+    ("osc/*/partials/roll", -2.0, 2.0, false),
+    ("osc/*/partials/breathe", 0.0, 1.0, false),
     ("osc/*/unison/detune", 0.0, 0.5, false),
     ("osc/*/blend/mix", 0.0, 1.0, false),
     ("filter/cutoff", 80.0, 14_000.0, true),
@@ -415,6 +461,9 @@ pub fn child(parent: &Value, other: Option<&Value>, d: &mut Dice) -> Value {
         }
         if let Some(b) = o.get("body").filter(|_| d.chance(0.4)) {
             c["body"] = b.clone();
+        }
+        if let Some(p) = o["osc"][0].get("partials").filter(|_| d.chance(0.4)) {
+            c["osc"][0]["partials"] = p.clone();
         }
         if let Some(j) = o["osc"][0].get("join").filter(|_| d.chance(0.5)) {
             c["osc"][0]["join"] = j.clone();
@@ -809,6 +858,10 @@ pub fn recipe(doc: &Value) -> String {
         }
         if let Some(s) = SCALES.iter().find(|s| o["snap"]["notes"] == json!(s.1)) {
             say(format!("on {}", s.0));
+        }
+        if let Some(p) = o["partials"].as_object() {
+            let most = ["pull", "scatter", "roll", "stretch", "shift"].into_iter().find(|k| p.get(*k).and_then(Value::as_f64).is_some_and(|v| v != 0.0));
+            say(format!("harmonics apart{}", most.map_or(String::new(), |k| format!(" ({})", if k == "pull" { "a chord" } else { k }))));
         }
         for k in ["fm", "ring"] {
             if o[k].as_f64().is_some_and(|v| v > 0.0) {

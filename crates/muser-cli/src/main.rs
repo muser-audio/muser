@@ -623,6 +623,7 @@ enum YinseCommand {
     /// Filters with a character: filter.model=ladder (diode, ms20, comb, vowel …); a second one: filter2.model=vowel filter2.morph=0.4 filter2.parallel=true;
     /// A thing that rings instead of (or after) the oscillators: body.shape=string (pipe, tube, bar, wood, plate, skin, bell, glass) body.play=bow (pluck, strike, reed, blow, none);
     /// body.to=bell body.morph=0.4 turns it into another; mod targets body.force, body.hard, body.at, body.damp, body.morph;
+    /// An oscillator's harmonics taken apart: osc1.partials.stretch=0.02 (a stiff string; 0.2 a bell), .shift, .scatter, .breathe, .decay, .roll, osc1.partials.notes=[0,3,7] with .pull=1 (one key, a chord); osc1.partials=off;
     /// oscillator 1 shaking the cutoff: filter.fm=3; mod targets filter.morph, filter.fm, filter2.cutoff, filter2.resonance, filter2.morph.
     /// Effects: effects+="reverb(mix=0.3, decay_seconds=4)" effects1.mix=0.5 effects-=1 effects=none; for all layers common+=… ; the side path aux+=… .
     /// Layers: layers+=cloudbeer/pluck layers-=2 layer2.gain_db=-6 layer2.transpose=12 layer2.keys=[0,59] layer2.send=0.4 layer2.send_pre=true; layer2.filter.cutoff=900

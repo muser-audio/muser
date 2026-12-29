@@ -22,7 +22,7 @@ use manguebyte::dsp::wavetable::Wavetable;
 use crate::drift::{Drift, DriftState, Sheet, Turn};
 use crate::synth_body::{BodyState, Knobs, PLAYS, SHAPES};
 use crate::synth_filter::{Cell, Coef};
-use crate::synth_partials::{self as partials, Partials, PartialsState, Spectrum};
+use crate::synth_partials::{self as partials, PartialsState, Spectrum};
 use crate::vector::{Vector, VectorState};
 use manguebyte::midi::MidiMessage;
 use manguebyte::prelude::{AudioBuffer, NoteRef, ProcessSpec};
@@ -1188,6 +1188,7 @@ fn build(doc: Value, path: &Path, mut deps: Vec<(PathBuf, String)>) -> Result<Lo
 pub const WARPS: &[&str] = &["", "sync", "bend", "squeeze", "mirror", "quantize", "asym"];
 pub use crate::synth_body::{ratios as body_ratios, Body, PLAYS as BODY_PLAYS, SHAPES as BODY_SHAPES};
 pub use crate::synth_filter::FILTERS;
+pub use crate::synth_partials::{Partials, MOVES as PARTIAL_MOVES};
 const SOURCES: &str = "env2, env3 (env4 … env6 once they are written in `env`), lfo1 … lfo12 (as many as there are), velocity, key, wheel, bend (the pitch wheel), pressure (aftertouch), random, macro1 … macro4 (or a macro's name)";
 const TARGETS: &str = "osc1.position, osc1.warp, osc1.level, osc1.pitch, osc1.pan, osc1.detune, osc1.fm, osc1.ring, osc1.join, osc1.spread (how far apart its unison voices sit), osc1.phase (cycles; heard against another oscillator), osc1.stereo (left and right that many cycles apart), osc1.layer and osc1.drift (tables stacked with `drift`: which one, how far it wanders), osc1.mix (a blend: 0 all a, 1 all b), osc1.stretch, osc1.shift, osc1.scatter, osc1.pull, osc1.breathe (its harmonics taken apart with `partials`) (and osc2.… to osc4.…), pitch, filter.cutoff, filter.resonance, filter.morph (the vowel; how dull a comb), filter.fm, filter2.cutoff, filter2.resonance, filter2.morph, body.force, body.hard, body.at, body.damp, body.morph, sub.level, noise.level, level, width (-1 mono, 0 as it is, 1 twice as wide); vector.x, vector.y, vector.depth (from a macro, an LFO, the wheel or the pressure); \
     an effect's parameter: effects1.mix (this layer's first effect), common1.…, aux1.… (from the same)";

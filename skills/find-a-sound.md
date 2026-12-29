@@ -57,6 +57,9 @@ What the parts of an instrument are: [synth-design.md](synth-design.md). Sounds 
 | warm, fat, vintage | `filter.model=ladder`, `resonance` under 0.3, `drive_db` 3 … 8 |
 | made of something: wood, glass, iron, a string | `body.shape=glass body.play=strike` (or `bow`, `pluck`, `reed`, `blow`), then `body.decay` and `body.damp`; the amp envelope `sustain` 1 |
 | real but unheard of | a hand that does not fit the material (`body.shape=plate body.play=reed`), or halfway: `body.to=bell body.morph=0.4` with an envelope on `body.morph` |
+| bell, gong, iron, but made of this wave | `osc1.partials.stretch=0.2` (a bell) or `.shift=0.5` (hollow iron), `.decay=5`; the amp envelope `sustain` 1 |
+| one key that is a whole chord | `osc1.partials.notes=[0,3,7,10] osc1.partials.pull=1` |
+| a cloud, a swarm of dust, shimmering glass | `osc1.partials.scatter=0.35 osc1.partials.breathe=1 osc1.partials.wide=1`, slow attack |
 | underwater, far, foggy | dark, soft, `filter.cutoff` 400 … 900, `space=0.5` |
 | crowd, choir, swarm | drift `wander` with `spread` 1 and 3 … 5 unison voices over unlike tables |
 | turning, dizzy | `moves+=swirl`, `moves+=hollow`; `vector` |

@@ -173,6 +173,10 @@ Object.assign(I18N.zh, { tabs: { sound: "声音", mod: "调制", fx: "效果", a
   scales: { major: "大调", minor: "小调", pentatonic: "五声", "minor-pentatonic": "小调五声", dorian: "多利亚", "whole-tone": "全音", fifths: "五度", octaves: "八度", semitones: "半音" }, noWires: "还没有东西自己会动。", asTable: "表格", asCables: "连线", checkShort: "体检" });
 Object.assign(I18N.en, { filterNo: (n) => `Filter ${n}`, morphVowel: "vowel", morphComb: "dull", filterFm: "FM ← 1", filterFmT: "Oscillator 1 shakes the cutoff, this many octaves", after1: "after 1", beside1: "beside 1", routeT: "Where the second filter sits",
   filterNames: { off: "off", lp12: "low-pass 12", lp24: "low-pass 24", hp12: "high-pass 12", hp24: "high-pass 24", bp12: "band-pass", notch: "notch", ladder: "Moog ladder 24", ladder12: "Moog ladder 12", diode: "303 diode", ms20: "MS-20 low-pass", ms20hp: "MS-20 high-pass", comb: "comb: string", "comb-": "comb: pipe", vowel: "vowel" } });
+Object.assign(I18N.en, { pgApart: "Harmonics", apOn: "take the harmonics apart", apOff: "put them back together", apAll: "stretch, shift, scatter …", ap: { stretch: "stretch", shift: "shift", scatter: "scatter", pull: "to chord", breathe: "breathe", rate: "breaths / s", decay: "decay s", damp: "highs die", roll: "one by one", wide: "wide" }, apSeed: "another scatter", apNotes: "One key, a chord: the notes the harmonics are pulled onto",
+  apHint: "The wavetable is taken apart into its harmonics and each goes its own way. All at zero sounds like the table itself. Each line in the picture is one harmonic: where it stands, and how loud it is; the faint marks are where it would be. Drag the picture: left and right stretches, up and down scatters. Bend, FM, sync, L/R phase and stacked tables do nothing meanwhile." });
+Object.assign(I18N.zh, { pgApart: "泛音", apOn: "把泛音拆开", apOff: "合回去", apAll: "拉开、挪开、打散……", ap: { stretch: "拉开", shift: "挪开", scatter: "打散", pull: "吸到和弦", breathe: "各自呼吸", rate: "一秒几回", decay: "余音 秒", damp: "高的先没", roll: "一个个来", wide: "左右散开" }, apSeed: "换一种散法", apNotes: "一个键一个和弦：泛音吸到这几个音上",
+  apHint: "把波表拆成一个个泛音，各走各的。全是 0 的时候和原来的波表一样。图里一条线是一个泛音：站在哪、多响；淡的刻度是它本来的位置。拖图：左右是拉开，上下是打散。这时候扭曲、调频、同步、左右相位、叠着的波表都不管它。" });
 Object.assign(I18N.en, { body: "Body", bodyTo: "turns into", bodyMorph: "morph", bodyForce: "force", bodyHard: "hard", bodyAt: "where", bodyDecay: "ring s", bodyDamp: "dull", bodyNoise: "touch", bodyInput: "osc in", bodyBox: "in a box", bodyBoxSize: "box size", bodyStiff: "stiff", bodyDry: "osc past it", bodyWide: "wide", bodyLevel: "level", bodyPlay: "Played by",
   bodyHint: "A thing that rings, before the filters. While it is on, the oscillators and the noise are heard only as far as you let them in (osc in) or past it (osc past it). Each line in the picture is one of its tones: how high, and how long it rings. Drag the picture: left and right morphs, up and down is how long it rings.",
   bodyNames: { off: "off", string: "string", pipe: "open pipe", tube: "stopped tube", bar: "metal bar", wood: "wooden bar", plate: "metal plate", skin: "drum skin", bell: "bell", glass: "glass" }, playNames: { none: "oscillators only", pluck: "plucked", strike: "struck", bow: "bowed", reed: "a reed", blow: "blown" } });
@@ -202,7 +206,7 @@ const color = (name, a) => (window.muserColor ? window.muserColor(name, a) : get
 const MAX_OSC = 4, OSC_T = ["position", "warp", "level", "pitch", "pan", "detune", "fm", "ring", "join", "spread", "phase", "stereo"];
 // 调制能去的地方：有几个振荡器就列几个的
 const TARGETS_ALL = ["pitch", "filter.cutoff", "filter.resonance", "filter.morph", "filter.fm", "filter2.cutoff", "filter2.resonance", "filter2.morph", "body.force", "body.hard", "body.at", "body.damp", "body.morph", "sub.level", "noise.level", "level", "width"];
-const targetsNow = () => [...(P ? P.osc : [{}]).flatMap((o, n) => [...OSC_T, ...(o.blend ? ["mix"] : []), ...(o.drift ? ["layer", "drift"] : [])].map((k) => `osc${n + 1}.${k}`)), ...TARGETS_ALL, ...(cur && cur.vector ? ["vector.x", "vector.y", "vector.depth"] : [])];
+const targetsNow = () => [...(P ? P.osc : [{}]).flatMap((o, n) => [...OSC_T, ...(o.blend ? ["mix"] : []), ...(o.drift ? ["layer", "drift"] : []), ...(o.partials ? L.partial_moves : [])].map((k) => `osc${n + 1}.${k}`)), ...TARGETS_ALL, ...(cur && cur.vector ? ["vector.x", "vector.y", "vector.depth"] : [])];
 // 调频、调幅、环形调制、同步里的"另一个"是第几个（1 起）：写了 by 就是它；不写是下一个（最后一个的是第一个）
 const otherOf = (i) => { const o = P.osc[i], n = P.osc.length; return o.by ? o.by : n > 1 ? ((i + 1) % n) + 1 : 1; };
 // 去掉第 i 个振荡器（0 起）：它上面的调制去掉，后面几个的号往前挪，指着它的"另一个"回到不写
@@ -1038,23 +1042,70 @@ function snapCard(i) {
   return el("div", { class: "card edit" }, el("p", { class: "muted small" }, t("snapHint")), el("div", { class: "row" }, scale, el("span", { class: "muted small" }, t("snapRoot")), from), keys,
     P.lfo.length < L.max_lfo && !P.mod.some((m) => m.target === `osc${i + 1}.pitch`) ? el("div", { class: "row" }, go, el("span", { class: "muted small" }, t("snapGoT"))) : null);
 }
+// —— 泛音拆开：一条线是一个泛音，横着是站在哪，竖着是多响 ——
+const parted = (i) => !!P.osc[i].partials && ["builtin", "harm"].includes(srcMode(i));
+// 和引擎里的骰子一样：散成什么样，图上就画成什么样
+function dice(seed, n) { const m = (1n << 64n) - 1n; let x = BigInt(seed) ^ ((BigInt(n) + 1n) * 0x9E3779B97F4A7C15n & m); x = (x ^ (x >> 30n)) * 0xBF58476D1CE4E5B9n & m; x = (x ^ (x >> 27n)) * 0x94D049BB133111EBn & m; return Number((x ^ (x >> 31n)) >> 11n) / 2 ** 53; }
+const lineUps = new WeakMap();
+function loudOf(frame) {
+  if (!lineUps.has(frame)) { const N = frame.length; lineUps.set(frame, Array.from({ length: Math.min(32, N >> 1) }, (_, k) => { let c = 0, s = 0; frame.forEach((v, x) => { const a = 2 * Math.PI * (k + 1) * x / N; c += v * Math.cos(a); s += v * Math.sin(a); }); return 2 * Math.hypot(c, s) / N; })); }
+  return lineUps.get(frame);
+}
+function apartCanvas(i, height) {
+  const o = P.osc[i], p = o.partials, hi = Math.log(48), lo = Math.log(0.8), clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  let seed = null, throws = [];
+  return canvas(height, (g, W, H) => {
+    const F = cur.shapes[o.table] || []; if (!F.length) return;
+    if (seed !== p.seed) { seed = p.seed; throws = Array.from({ length: 32 }, (_, k) => dice(p.seed, k)); }
+    const m = now(), add = (k) => (m && m.mods[`osc${i + 1}.${k}`]) || 0, at = Math.round(clamp(m ? m.osc[i] ?? 0 : o.reverse ? 1 - o.position : o.position, 0, 1) * (F.length - 1)), loud = loudOf(F[at]), top = Math.max(1e-6, ...loud);
+    const stretch = clamp(p.stretch + add("stretch"), -0.95, 2), shift = clamp(p.shift + add("shift"), -0.9, 12), scatter = clamp(p.scatter + add("scatter"), 0, 2), pull = clamp(p.pull + add("pull"), 0, 1), x = (r) => W * (Math.log(r) - lo) / (hi - lo);
+    g.lineWidth = 2;
+    loud.forEach((a, k) => {
+      const db = 1 + 20 * Math.log10(Math.max(1e-6, a / top)) / 48; if (db <= 0) return;
+      let r = k ? Math.max(0.1, (k + 1) ** (1 + stretch) + shift) * 2 ** (scatter * (throws[k] - 0.5)) : 1;
+      if (k && pull && p.notes.length) { const up = 12 * Math.log2(r); let best = null; for (let c = Math.floor(up / 12) - 1; c <= Math.floor(up / 12) + 1; c++) p.notes.forEach((n) => { const v = c * 12 + n; if (best === null || Math.abs(v - up) < Math.abs(best - up)) best = v; }); r = 2 ** ((up + (best - up) * pull) / 12); }
+      g.strokeStyle = color("--line-hi"); g.beginPath(); g.moveTo(x(k + 1), H - 2); g.lineTo(x(k + 1), H - 8); g.stroke();
+      g.strokeStyle = color(k ? "--accent" : "--text"); g.beginPath(); g.moveTo(x(r), H - 10); g.lineTo(x(r), H - 10 - (H - 16) * db); g.stroke();
+    });
+  }, { live: true, down: (x, y, W, H) => { const s0 = p.stretch, c0 = p.scatter; return (x2, y2) => { p.stretch = Math.round(clamp(s0 + (x2 - x) / W * 0.6, -0.9, 1) * 1000) / 1000; p.scatter = Math.round(clamp(c0 + (y - y2) / H, 0, 1) * 100) / 100; rots.forEach((f) => f()); }; } });
+}
+function partApart(i, on) {
+  const o = P.osc[i];
+  if (on) o.partials = JSON.parse(JSON.stringify(L.partials)); else { delete o.partials; P.mod = P.mod.filter((m) => !L.partial_moves.some((k) => m.target === `osc${i + 1}.${k}`)); }
+  touched(); paintEditor(); paintDrawer();
+}
+const chordKeys = (p, after) => el("div", { class: "snap-keys" }, ["1", "♭2", "2", "♭3", "3", "4", "♭5", "5", "♭6", "6", "♭7", "7"].map((name, n) => { const on = p.notes.includes(n); return el("button", { class: on ? "on" : "", "aria-pressed": String(on), disabled: ro(), onclick: () => { const none = !p.notes.length; p.notes = on ? p.notes.filter((x) => x !== n) : [...p.notes, n].sort((a, b) => a - b); if (none && !p.pull) p.pull = 1; touched(); after(); } }, name); }));
+function apartCard(i) {
+  const p = P.osc[i].partials, N = t("ap"); if (!p) return el("div", { class: "card edit" }, el("p", { class: "muted small" }, t("apHint")), el("button", { onclick: () => partApart(i, true) }, t("apOn")));
+  const again = () => { paintEditor(); paintDrawer(); };
+  return el("div", { class: "card edit" }, el("p", { class: "muted small" }, t("apHint")), knob(p, "stretch", N.stretch, -0.9, 1, 0.001), knob(p, "shift", N.shift, -0.9, 4, 0.01), knob(p, "scatter", N.scatter, 0, 1, 0.01),
+    el("div", { class: "row" }, el("button", { class: "small", onclick: () => { p.seed = 1 + Math.floor(Math.random() * 9999); touched(); again(); } }, `${t("apSeed")} · ${p.seed}`)),
+    el("p", { class: "muted small" }, t("apNotes")), chordKeys(p, again), knob(p, "pull", N.pull, 0, 1, 0.01), knob(p, "breathe", N.breathe, 0, 1, 0.01), knob(p, "rate", N.rate, 0.05, 20, 0.05, { log: true }),
+    knob(p, "decay", N.decay, 0, 20, 0.1), knob(p, "damp", N.damp, 0, 1, 0.01), knob(p, "roll", N.roll, -4, 4, 0.05), knob(p, "wide", N.wide, 0, 1, 0.01), el("div", { class: "row" }, el("button", { class: "small", onclick: () => partApart(i, false) }, t("apOff"))));
+}
+function apartKnobs(i, title) {
+  const p = P.osc[i].partials, N = t("ap"), r = (key, lo, hi, def, mod) => rot(p, key, N[key], lo, hi, def, { colour: "var(--c)", mod: mod && `osc${i + 1}.${key}` });
+  if (!p) return knobs(ro() ? null : el("button", { class: "small add", style: "grid-column:1/-1", title: t("apHint"), onclick: () => partApart(i, true) }, t("apOn")), el("span", { class: "muted small", style: "grid-column:1/-1" }, t("apAll")));
+  return knobs(r("stretch", -0.9, 1, 0, true), r("shift", -0.9, 4, 0, true), r("scatter", 0, 1, 0, true), p.notes.length ? r("pull", 0, 1, 0, true) : r("roll", -4, 4, 0), r("breathe", 0, 1, 0, true), r("decay", 0, 20, 0),
+    el("button", { class: "small quiet add", onclick: () => openDrawer({ title: `${title} · ${t("pgApart")}`, build: () => [apartCard(i)] }) }, t("bendMore")));
+}
 function oscPanel(i) {
-  const o = P.osc[i], kind = srcMode(i), title = `${t("sOsc")} ${i + 1}`, other = otherOf(i), page = oscPage[i] || 0;
+  const o = P.osc[i], kind = srcMode(i), title = `${t("sOsc")} ${i + 1}`, other = otherOf(i), apart = parted(i), page = oscPage[i] === 2 && !['builtin', 'harm'].includes(kind) ? 0 : oscPage[i] || 0;
   const r = (obj, key, label, lo, hi, def, to, extra = {}) => rot(obj, key, label, lo, hi, def, { colour: "var(--c)", mod: to && `osc${i + 1}.${to}`, ...extra });
   const first = kind === "blend" ? r(o.blend, "mix", t("mixK"), 0, 1, 0.5, "mix") : kind === "audio" ? r(o.sample, "root", t("rootKey"), 0, 127, 60, "", { int: true }) : r(o, "position", t("position"), 0, 1, 0, "position");
   const plain = kind === "builtin" || kind === "harm", joined = o.join && o.join.mode !== "none";
   // "变形"那一页上有没有东西在起作用：有就在页签上亮一点，不会藏丢
-  const bent = (plain && ((o.warp.mode && o.warp.amount > 0) || o.fm > 0 || o.sync)) || o.am > 0 || o.ring > 0 || joined || o.drift || (o.stereo || 0) !== 0 || P.mod.some((m) => new RegExp(`^osc${i + 1}\\.(warp|fm|ring|join|stereo|phase|layer|drift)$`).test(m.target));
+  const bent = (plain && !apart && ((o.warp.mode && o.warp.amount > 0) || o.fm > 0 || o.sync)) || o.am > 0 || o.ring > 0 || joined || o.drift || (o.stereo || 0) !== 0 || P.mod.some((m) => new RegExp(`^osc${i + 1}\\.(warp|fm|ring|join|stereo|phase|layer|drift)$`).test(m.target));
   const step = (d) => { const list = tableOptions(i).filter((x) => x[0]), at = list.findIndex((x) => x[0] === tableValue(i)); setTable(i, list[(at + d + list.length) % list.length][0]); };
   const name = plain && ro() ? tableSelect(i) : plain ? [el("button", { class: "small quiet", "aria-label": t("prev"), onclick: () => step(-1) }, "‹"), tableSelect(i), el("button", { class: "small quiet", "aria-label": t("next"), onclick: () => step(1) }, "›")]
     : el("span", { class: "source", title: kind === "audio" ? o.sample.wav : "" }, kind === "audio" ? wavName(o.sample.wav) : t("srcBlend"));
   return panel("osc" + i, "--accent", [el("b", {}, String(i + 1)), name, more(title, () => [oscCard(i)]), i >= 1 && !ro() ? el("button", { class: "small quiet", "aria-label": `${t("removeOsc")} ${i + 1}`, title: t("removeOsc"), onclick: () => dropOsc(i) }, "✕") : null],
-    plain ? tableCanvas(i, tall(112)) : recordCanvas(i, tall(112)),
+    apart && page === 2 ? apartCanvas(i, tall(112)) : plain ? tableCanvas(i, tall(112)) : recordCanvas(i, tall(112)),
     el("div", { class: "cells" }, cell(o, "octave", t("octave"), -3, 3, 0, { int: true }), cell(o, "semi", t("semi"), -12, 24, 0, { int: true }), cell(o, "fine", t("fine"), -50, 50, 0), cell(o.unison, "voices", t("voicesK"), 1, 16, 1, { int: true }), snapCell(i)),
-    el("div", { class: "pages" }, [t("pgTone"), t("pgBend")].map((n, k) => el("button", { class: (k === page ? "on" : "") + (k && bent ? " used" : ""), "aria-pressed": String(k === page), onclick: () => { oscPage[i] = k; paintEditor(); } }, n))),
-    page === 0 ? knobs(first, r(o, "level", t("level"), 0, 1, 0.8, "level"), r(o, "pan", t("pan"), -1, 1, 0, "pan"), r(o.unison, "detune", t("detune"), 0, 1, 0.2, "detune"), r(o.unison, "spread", t("spread"), 0, 1, 0.6, "spread"), r(o, "stereo", t("stereoK"), -0.5, 0.5, 0, "stereo"))
-      : knobs(plain ? r(o.warp, "amount", o.warp.mode || t("warp"), 0, 1, 0, "warp") : null, plain ? r(o, "fm", `FM ← ${other}`, 0, 1, 0, "fm") : null, r(o, "am", `AM ← ${other}`, 0, 1, 0), r(o, "ring", `RING ← ${other}`, 0, 1, 0, "ring"),
-        joined ? r(o.join, "amount", (t("joins")[o.join.mode] || o.join.mode).split(/[: ：（(]/)[0], 0, 1, 0, "join") : null, o.drift ? [r(o.drift, "layer", t("driftAt"), 0, 1, 0.5, "layer"), r(o.drift, "depth", t("driftDepth"), 0, 1, 1, "drift")] : null,
+    el("div", { class: "pages" }, [t("pgTone"), t("pgBend"), ...(plain ? [t("pgApart")] : [])].map((n, k) => el("button", { class: (k === page ? "on" : "") + ((k === 1 && bent) || (k === 2 && apart) ? " used" : ""), "aria-pressed": String(k === page), onclick: () => { oscPage[i] = k; paintEditor(); } }, n))),
+    page === 0 ? knobs(first, r(o, "level", t("level"), 0, 1, 0.8, "level"), r(o, "pan", t("pan"), -1, 1, 0, "pan"), r(o.unison, "detune", t("detune"), 0, 1, 0.2, "detune"), r(o.unison, "spread", t("spread"), 0, 1, 0.6, "spread"), apart ? null : r(o, "stereo", t("stereoK"), -0.5, 0.5, 0, "stereo"))
+      : page === 2 ? apartKnobs(i, title) : knobs(plain && !apart ? r(o.warp, "amount", o.warp.mode || t("warp"), 0, 1, 0, "warp") : null, plain && !apart ? r(o, "fm", `FM ← ${other}`, 0, 1, 0, "fm") : null, r(o, "am", `AM ← ${other}`, 0, 1, 0), r(o, "ring", `RING ← ${other}`, 0, 1, 0, "ring"),
+        joined ? r(o.join, "amount", (t("joins")[o.join.mode] || o.join.mode).split(/[: ：（(]/)[0], 0, 1, 0, "join") : null, o.drift && !apart ? [r(o.drift, "layer", t("driftAt"), 0, 1, 0.5, "layer"), r(o.drift, "depth", t("driftDepth"), 0, 1, 1, "drift")] : null,
         ro() ? null : el("button", { class: "small quiet add", onclick: () => openDrawer({ title, build: () => [oscCard(i)] }) }, t("bendMore"))));
 }
 // 滤波器让多少声音过去（照引擎里那几个算，不算饱和；res 是共振，morph 是元音走到哪、梳状磨多少）
@@ -1256,7 +1307,7 @@ function synthPage() {
 function synthCables() {
   const back = (id, title, badge, ins, outs) => el("div", { class: "unit", "data-id": id }, el("div", { class: "top" }, el("span", { class: "name" }, title), el("span", { class: "badge " + badge[0] }, badge[1])),
     el("div", { class: "jacks" }, el("div", {}, ins.map(([jid, lab]) => jack("in ctl", jid, lab))), el("div", {}, outs.map(([jid, lab]) => jack("out ctl", jid, lab)))));
-  const oscIns = (n) => [...OSC_T, ...(P.osc[n - 1].blend ? ["mix"] : []), ...(P.osc[n - 1].drift ? ["layer", "drift"] : [])].map((k) => [`osc${n}.${k}`, k]);
+  const oscIns = (n) => [...OSC_T, ...(P.osc[n - 1].blend ? ["mix"] : []), ...(P.osc[n - 1].drift ? ["layer", "drift"] : []), ...(P.osc[n - 1].partials ? L.partial_moves : [])].map((k) => [`osc${n}.${k}`, k]);
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"); svg.id = "cables";
   return el("div", {}, el("p", { class: "muted small" }, t("backHintSynth")), el("div", { class: "rack back", id: "rackBox" },
     ...P.osc.map((_, n) => back("osc" + n, `${t("sOsc")} ${n + 1}`, ["instrument", "OSC"], oscIns(n + 1), [])),

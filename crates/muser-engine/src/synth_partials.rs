@@ -15,6 +15,8 @@ pub const EVERY: usize = 64;
 /// 一个音最多同时响多少个泛音（齐奏的几个声部分着用）。
 const MODES: usize = 256;
 const LANES: usize = 8;
+/// 耳朵认音高主要听头这么多个。
+const HEARD: usize = 12;
 /// 能调制的几样（`oscN.stretch` …）。
 pub const MOVES: [&str; 5] = ["stretch", "shift", "scatter", "pull", "breathe"];
 
@@ -101,6 +103,8 @@ pub struct PartialsState {
     right: [f32; MODES],
     /// 每个泛音是第一个的几倍高：旋钮动了才重算。
     ratio: [f64; MODES],
+    /// 头几个泛音偏了多少（八度，吸到和弦上以前）：认音高靠它们。
+    off: [f64; HEARD],
     seen: [f64; 4],
     age: f64,
     seed: u64,
@@ -123,6 +127,7 @@ impl PartialsState {
             left: z,
             right: z,
             ratio: [1.0; MODES],
+            off: [0.0; HEARD],
             seen: [f64::NAN; 4],
             age: 0.0,
             seed: 0,
@@ -153,6 +158,9 @@ impl PartialsState {
             for (i, r) in self.ratio[..each].iter_mut().enumerate().skip(1) {
                 let n = i as f64 + 1.0;
                 *r = (n.powf(1.0 + seen[0]) + seen[1]).max(0.1) * (seen[2] * (dice(u64::from(p.seed), i as u64) - 0.5)).exp2();
+                if let Some(off) = self.off.get_mut(i) {
+                    *off = (*r / n).log2();
+                }
                 if seen[3] > 0.0 && !p.notes.is_empty() {
                     let up = 12.0 * r.log2();
                     *r = ((up + (snap.near(0.0, up) - up) * seen[3]) / 12.0).exp2();
@@ -163,13 +171,16 @@ impl PartialsState {
         let at = t.position.clamp(0.0, last as f64);
         let (lo, x) = (at as usize, at.fract() as f32);
         let (a, b) = (&table[lo], &table[(lo + 1).min(last)]);
+        let back = if p.notes.is_empty() { 1.0 } else { 1.0 - seen[3] };
+        let tune = (-back * heard(&self.off, a, t.inc[0] * t.rate)).exp2();
         let (top, breathe) = (0.46 * t.rate, breathe.clamp(0.0, 1.0));
         let used = self.n;
         self.n = 0;
         for u in 0..voices {
             for i in 0..each {
                 let (k, r) = (u * each + i, self.ratio[i]);
-                let hz = t.inc[u] * r * t.rate;
+                let inc = t.inc[u] * r * tune;
+                let hz = inc * t.rate;
                 // 快到顶的淡掉（`rate` 是过采样以后的：一半的一半才是听得见的顶）
                 let mut much = if i < a.len() { ((0.5 * top - hz) / (0.04 * top)).clamp(0.0, 1.0) } else { 0.0 };
                 // 听得见的多半在头三十几个里：按八度排队，不然高处的一下子全挤在一起
@@ -201,7 +212,7 @@ impl PartialsState {
                 let per = 1.0 / EVERY as f32;
                 (self.dr[k], self.di[k]) = ((re - self.ar[k]) * per, (im - self.ai[k]) * per);
                 // 还没声的也得给它转速：几个一组一起转的，转速是 0 就把相位抹掉了
-                let (sin, cos) = (TAU * (t.inc[u] * r).min(0.49)).sin_cos();
+                let (sin, cos) = (TAU * inc.min(0.49)).sin_cos();
                 (self.wr[k], self.wi[k]) = (cos as f32, sin as f32);
                 // 转久了大小会走一点：拉回 1
                 let keep = 1.5 - 0.5 * (self.re[k] * self.re[k] + self.im[k] * self.im[k]);
@@ -244,7 +255,35 @@ impl PartialsState {
     }
 }
 
+/// 泛音偏了以后听起来高了多少（八度）。耳朵拿一排整齐的泛音去对：几百赫兹的最算数；偏过 3% 的渐渐不算，过 8% 就当是另一个声音了——
+/// 所以拉开一点的弦要整个放低（调琴的人也这么调），拉成钟就还听第一个。
+fn heard(off: &[f64; HEARD], table: &[(f32, f32)], hz: f64) -> f64 {
+    let (mut sum, mut all) = (0.0, 1e-9);
+    for (i, (off, (re, im))) in off.iter().zip(table).enumerate() {
+        let khz = hz * (i as f64 + 1.0) / 1000.0;
+        let near = ((0.111 - off.abs()) / 0.068).clamp(0.0, 1.0);
+        let w = near * (f64::from(re * re + im * im) / (1.0 + 0.07 * (khz / 0.7 - 0.7 / khz).powi(2))).powf(0.75);
+        (sum, all) = (sum + w * off, all + w);
+    }
+    sum / all
+}
+
 /// 一个齐奏声部分到几个泛音。
 fn each(voices: usize) -> usize {
     MODES / voices.max(1)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 拉开一点的弦听起来高了，要放低；拉成钟就听第一个，不动。
+    #[test]
+    fn a_stiff_string_stays_in_tune() {
+        let saw: Vec<(f32, f32)> = (1..=40).map(|n| (0.0, 1.0 / n as f32)).collect();
+        let cents = |stretch: f64, hz: f64| 1200.0 * heard(&std::array::from_fn(|i| stretch * (i as f64 + 1.0).log2()), &saw, hz);
+        assert_eq!(cents(0.0, 110.0), 0.0);
+        assert!((20.0..50.0).contains(&cents(0.018, 110.0)), "{}", cents(0.018, 110.0));
+        assert!(cents(0.3, 110.0) < 1.0, "{}", cents(0.3, 110.0));
+    }
 }
