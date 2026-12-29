@@ -22,7 +22,7 @@ const VOWELS: [[(f64, f64); 4]; 5] = [
 
 /// 零延迟的状态变量滤波器（一节 12 dB）。
 #[derive(Clone, Copy, Default)]
-struct Svf {
+pub(crate) struct Svf {
     s1: f64,
     s2: f64,
 }
@@ -30,7 +30,7 @@ struct Svf {
 impl Svf {
     /// 返回（低通、带通、高通）。g = tan(π·fc/fs)，k = 1/Q。
     #[inline]
-    fn tick(&mut self, x: f64, g: f64, k: f64) -> (f64, f64, f64) {
+    pub(crate) fn tick(&mut self, x: f64, g: f64, k: f64) -> (f64, f64, f64) {
         let hp = (x - (k + g) * self.s1 - self.s2) / (1.0 + g * (g + k));
         let bp = g * hp + self.s1;
         let lp = g * bp + self.s2;

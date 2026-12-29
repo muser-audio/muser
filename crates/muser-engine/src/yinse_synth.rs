@@ -20,6 +20,7 @@ use std::sync::{Arc, Mutex};
 use manguebyte::dsp::wavetable::Wavetable;
 
 use crate::drift::{Drift, DriftState, Sheet, Turn};
+use crate::synth_body::{BodyState, Knobs, PLAYS, SHAPES};
 use crate::synth_filter::{Cell, Coef};
 use crate::vector::{Vector, VectorState};
 use manguebyte::midi::MidiMessage;
@@ -539,6 +540,9 @@ pub struct SynthPatch {
     pub sub: Sub,
     #[serde(default)]
     pub noise: Noise,
+    /// 会响的东西（弦、管、板……），在滤波器前面。
+    #[serde(default, skip_serializing_if = "Body::is_off")]
+    pub body: Body,
     #[serde(default)]
     pub filter: Filter,
     #[serde(default, skip_serializing_if = "Filter::is_off")]
@@ -1066,6 +1070,13 @@ fn build(doc: Value, path: &Path, mut deps: Vec<(PathBuf, String)>) -> Result<Lo
             return Err(format!("'{origin}': osc[{i}].snap: notes is a list of semitones above the root (0 … 11), at least one; root is 0 (C) … 11 (B), or left out: the key played"));
         }
     }
+    let b = &patch.body;
+    if !SHAPES.contains(&b.shape.as_str()) || !(b.to.is_empty() || SHAPES[1..].contains(&b.to.as_str())) {
+        return Err(format!("'{origin}': body.shape '{}', body.to '{}' (there are: {})", b.shape, b.to, SHAPES.join(", ")));
+    }
+    if !PLAYS.contains(&b.play.as_str()) {
+        return Err(format!("'{origin}': body.play '{}' (there are: {})", b.play, PLAYS.join(", ")));
+    }
     if let Some((at, f)) = [("filter", &patch.filter), ("filter2", &patch.filter2)].into_iter().find(|(_, f)| !FILTERS.contains(&f.model.as_str())) {
         return Err(format!("'{origin}': {at}.model '{}' (there are: {})", f.model, FILTERS.join(", ")));
     }
@@ -1158,9 +1169,10 @@ fn build(doc: Value, path: &Path, mut deps: Vec<(PathBuf, String)>) -> Result<Lo
 }
 
 pub const WARPS: &[&str] = &["", "sync", "bend", "squeeze", "mirror", "quantize", "asym"];
+pub use crate::synth_body::{ratios as body_ratios, Body, PLAYS as BODY_PLAYS, SHAPES as BODY_SHAPES};
 pub use crate::synth_filter::FILTERS;
 const SOURCES: &str = "env2, env3 (env4 … env6 once they are written in `env`), lfo1 … lfo12 (as many as there are), velocity, key, wheel, bend (the pitch wheel), pressure (aftertouch), random, macro1 … macro4 (or a macro's name)";
-const TARGETS: &str = "osc1.position, osc1.warp, osc1.level, osc1.pitch, osc1.pan, osc1.detune, osc1.fm, osc1.ring, osc1.join, osc1.spread (how far apart its unison voices sit), osc1.phase (cycles; heard against another oscillator), osc1.stereo (left and right that many cycles apart), osc1.layer and osc1.drift (tables stacked with `drift`: which one, how far it wanders), osc1.mix (a blend: 0 all a, 1 all b) (and osc2.… to osc4.…), pitch, filter.cutoff, filter.resonance, filter.morph (the vowel; how dull a comb), filter.fm, filter2.cutoff, filter2.resonance, filter2.morph, sub.level, noise.level, level, width (-1 mono, 0 as it is, 1 twice as wide); vector.x, vector.y, vector.depth (from a macro, an LFO, the wheel or the pressure); \
+const TARGETS: &str = "osc1.position, osc1.warp, osc1.level, osc1.pitch, osc1.pan, osc1.detune, osc1.fm, osc1.ring, osc1.join, osc1.spread (how far apart its unison voices sit), osc1.phase (cycles; heard against another oscillator), osc1.stereo (left and right that many cycles apart), osc1.layer and osc1.drift (tables stacked with `drift`: which one, how far it wanders), osc1.mix (a blend: 0 all a, 1 all b) (and osc2.… to osc4.…), pitch, filter.cutoff, filter.resonance, filter.morph (the vowel; how dull a comb), filter.fm, filter2.cutoff, filter2.resonance, filter2.morph, body.force, body.hard, body.at, body.damp, body.morph, sub.level, noise.level, level, width (-1 mono, 0 as it is, 1 twice as wide); vector.x, vector.y, vector.depth (from a macro, an LFO, the wheel or the pressure); \
     an effect's parameter: effects1.mix (this layer's first effect), common1.…, aux1.… (from the same)";
 
 /// 一张波表怎么来：库里的一张（`"yinse:wavetable/<作者>/<名字>"`）、一个 wav（`{ "wav": … }`），或者一份文字的描述
@@ -1284,7 +1296,7 @@ const A_SPREAD: usize = 12 * MAX_OSC;
 const A_PHASE: usize = 13 * MAX_OSC;
 const A_STEREO: usize = 14 * MAX_OSC;
 const A_ALL: usize = 15 * MAX_OSC;
-const A_END: usize = A_ALL + 12;
+const A_END: usize = A_ALL + 17;
 /// 调制里除了 `effects`（0）、`common`（1）、`aux`（2）以外的一串：四角的点。
 const VECTOR: u8 = 3;
 
@@ -1313,6 +1325,8 @@ enum Target {
     Cutoff2,
     Resonance2,
     Morph2,
+    /// 共鸣体的力气、软硬、位置、磨暗、变形。
+    Body(usize),
     SubLevel,
     NoiseLevel,
     Level,
@@ -1350,6 +1364,7 @@ impl Target {
             Self::Cutoff2 => A_ALL + 9,
             Self::Resonance2 => A_ALL + 10,
             Self::Morph2 => A_ALL + 11,
+            Self::Body(i) => A_ALL + 12 + i,
         }
     }
     fn parse(s: &str, oscs: usize) -> Option<Self> {
@@ -1378,6 +1393,7 @@ impl Target {
                 (None, "filter2", "cutoff") => Self::Cutoff2,
                 (None, "filter2", "resonance") => Self::Resonance2,
                 (None, "filter2", "morph") => Self::Morph2,
+                (None, "body", k) => Self::Body(["force", "hard", "at", "damp", "morph"].iter().position(|x| *x == k)?),
                 (None, "sub", "level") => Self::SubLevel,
                 (None, "noise", "level") => Self::NoiseLevel,
                 _ => return None,
@@ -1740,6 +1756,7 @@ struct Voice {
     noise_level: f64,
     coef: [Coef; 2],
     push: f64,
+    body: Option<Box<BodyState>>,
     amp: f64,
     amp_prev: f64,
     /// 这个音两边的差放大几倍（`width`）：这一段从多少走到多少。
@@ -2002,6 +2019,7 @@ impl YinseSynth {
             noise_level: 0.0,
             coef: Default::default(),
             push: 0.0,
+            body: (!self.loaded.patch.body.is_off()).then(|| Box::new(BodyState::new())),
             amp: 0.0,
             amp_prev: 0.0,
             width: (1.0, 1.0),
@@ -2232,6 +2250,18 @@ impl YinseSynth {
         v.sub_inc = 440.0 * 2f64.powf((base + 12.0 * p.sub.octave - 69.0) / 12.0) / sr2;
         v.sub_level = (p.sub.level + add[A_ALL + 3]).max(0.0);
         v.noise_level = (p.noise.level + add[A_ALL + 4]).max(0.0);
+        if let Some(b) = &mut v.body {
+            let m = |i: usize| add[A_ALL + 12 + i];
+            let knobs = Knobs {
+                hz: 440.0 * 2f64.powf((base - 69.0) / 12.0),
+                force: p.body.force + m(0),
+                hard: p.body.hard + m(1),
+                at: p.body.at + m(2),
+                damp: p.body.damp + m(3),
+                morph: p.body.morph + m(4),
+            };
+            b.control(&p.body, knobs, v.held, sr2);
+        }
         // 滤波器
         for (i, (f, [cut, res, morph])) in [(&p.filter, [1, 2, 7]), (&p.filter2, [9, 10, 11])].into_iter().enumerate() {
             let mut model = FILTERS.iter().position(|m| *m == f.model).unwrap_or(0);
@@ -2542,6 +2572,10 @@ impl YinseSynth {
                 l += w * v.noise_level;
                 r += w * v.noise_level;
             }
+            if let Some(b) = &mut v.body {
+                let (x, y) = b.tick((l + r) * 0.5, 2.0 * v.rng.next() - 1.0);
+                (l, r) = (l * p.body.dry + x, r * p.body.dry + y);
+            }
             if filtered || second {
                 let push = v.push * v.last[0];
                 for (cells, x) in v.filt.iter_mut().zip([&mut l, &mut r]) {
@@ -2637,6 +2671,9 @@ impl YinseSynth {
                     v.osc[i].grd[u] = [at, at];
                 }
             }
+        }
+        if let Some(b) = &mut v.body {
+            b.start(velocity, !running);
         }
         if !running {
             v.fade = Fade::OPEN;

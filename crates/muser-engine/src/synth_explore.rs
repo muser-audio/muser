@@ -8,7 +8,7 @@ use std::path::Path;
 use serde_json::{json, Value};
 
 use crate::drift::DRIFTS;
-use crate::yinse_synth::{self as ys, JOINS, SCALES, WARPS};
+use crate::yinse_synth::{self as ys, BODY_PLAYS as PLAYS, BODY_SHAPES as SHAPES, JOINS, SCALES, WARPS};
 use crate::yssinger::fft;
 use crate::RenderSettings;
 
@@ -145,6 +145,7 @@ pub fn random(kind: &str, d: &mut Dice, tables: &[String]) -> Value {
             "drive_db": if d.chance(0.3) { d.range(2.0, 15.0) } else { 0.0 } },
         "env": { "amp": amp, "env2": { "attack": if short { 0.001 } else { d.log(0.01, 1.5) }, "decay": if short { d.log(0.04, 0.5) } else { d.log(0.3, 2.5) }, "sustain": if short { 0.0 } else { d.range(0.0, 0.8) }, "release": 0.3 } },
         "lfo": lfos, "mod": mods, "voice": if matches!(kind, "bass" | "lead") { json!({ "mono": true, "legato": kind == "lead", "glide": if kind == "lead" { 0.03 } else { 0.0 } }) } else { json!({ "polyphony": 8 }) } });
+    ringing(kind, &mut doc, d);
     second_filter(kind, &mut doc, d);
     if kind == "tune" {
         plays_itself(&mut doc, d);
@@ -161,6 +162,44 @@ fn add(v: &mut Value, list: &str, x: Value) -> usize {
     let l = v[list].as_array_mut().expect("just made");
     l.push(x);
     l.len()
+}
+
+/// 有时候响的是一样东西：手去弄响它，或者把振荡器灌进去；多半停在两种材料中间，还在变。
+fn ringing(kind: &str, v: &mut Value, d: &mut Dice) {
+    if !d.chance(0.3) {
+        return;
+    }
+    // 自己弹的那种一步敲一下振荡器，手只在按键的时候动一次：只能灌
+    let play = match kind {
+        "tune" => "none",
+        "bass" | "pluck" => *d.pick(&["pluck", "strike"]),
+        "lead" => *d.pick(&["bow", "reed", "blow"]),
+        "pad" => *d.pick(&["bow", "blow", "none"]),
+        _ => *d.pick(PLAYS),
+    };
+    let (shape, to) = (*d.pick(&SHAPES[1..]), *d.pick(&SHAPES[1..]));
+    let (hit, fed) = (matches!(play, "pluck" | "strike"), play == "none");
+    v["body"] = json!({ "shape": shape, "play": play, "force": d.range(0.4, 0.8), "hard": d.range(0.15, 0.9), "at": d.range(0.05, 0.45),
+        "decay": if hit { d.log(0.5, 9.0) } else { d.log(0.4, 3.0) }, "damp": d.range(0.1, 0.7), "noise": d.range(0.1, 0.6), "wide": d.range(0.2, 0.9),
+        "input": if fed { 1.0 } else if d.chance(0.25) { d.range(0.1, 0.5) } else { 0.0 }, "dry": if fed { d.range(0.0, 0.3) } else { 0.0 } });
+    if shape == "string" && d.chance(0.5) {
+        v["body"]["box"] = json!(d.range(0.4, 1.0));
+    }
+    let by = if matches!(kind, "bass" | "pluck") { "env2" } else { "lfo2" };
+    if to != shape && d.chance(0.6) {
+        v["body"]["to"] = json!(to);
+        v["body"]["morph"] = json!(d.range(0.0, 0.7));
+        add(v, "mod", json!({ "source": by, "target": "body.morph", "amount": d.range(0.1, 0.6) }));
+    }
+    if d.chance(0.4) {
+        let (k, much) = *d.pick(&[("at", 0.15), ("hard", 0.4), ("damp", 0.3)]);
+        add(v, "mod", json!({ "source": if d.chance(0.5) { "velocity" } else { by }, "target": format!("body.{k}"), "amount": d.range(-much, much) }));
+    }
+    if hit {
+        // 落多快归它自己管，包络别先把它关了
+        (v["env"]["amp"]["sustain"], v["env"]["amp"]["release"]) = (json!(1.0), json!(d.log(0.15, 1.5)));
+    }
+    v["filter"]["cutoff"] = json!(d.log(1500.0, 14_000.0));
 }
 
 /// 偶尔再接一个滤波器：会说话的元音，或者跟着音高走的一根弦、一根管。慢慢变的跟着第二条 LFO 走，短的跟着起音走。
@@ -325,6 +364,13 @@ const GENES: &[(&str, f64, f64, bool)] = &[
     ("filter/drive_db", 0.0, 24.0, false),
     ("filter2/resonance", 0.0, 0.9, false),
     ("filter2/morph", 0.0, 1.0, false),
+    ("body/force", 0.2, 1.0, false),
+    ("body/hard", 0.0, 1.0, false),
+    ("body/at", 0.02, 0.5, false),
+    ("body/decay", 0.2, 12.0, true),
+    ("body/damp", 0.0, 1.0, false),
+    ("body/morph", 0.0, 1.0, false),
+    ("body/noise", 0.0, 1.0, false),
     ("env/amp/attack", 0.001, 2.0, true),
     ("env/amp/decay", 0.05, 4.0, true),
     ("env/amp/release", 0.03, 3.0, true),
@@ -366,6 +412,9 @@ pub fn child(parent: &Value, other: Option<&Value>, d: &mut Dice) -> Value {
         }
         if let Some(f) = o.get("filter2").filter(|_| d.chance(0.4)) {
             c["filter2"] = f.clone();
+        }
+        if let Some(b) = o.get("body").filter(|_| d.chance(0.4)) {
+            c["body"] = b.clone();
         }
         if let Some(j) = o["osc"][0].get("join").filter(|_| d.chance(0.5)) {
             c["osc"][0]["join"] = j.clone();
@@ -772,6 +821,10 @@ pub fn recipe(doc: &Value) -> String {
         if let Some(m) = o["warp"]["mode"].as_str().filter(|m| !m.is_empty()) {
             say(format!("warp {m}"));
         }
+    }
+    if let Some(b) = doc["body"]["shape"].as_str().filter(|s| *s != "off") {
+        let to = doc["body"]["to"].as_str().filter(|t| !t.is_empty()).map_or(String::new(), |t| format!(" to {t}"));
+        say(format!("{b}{to}, {}", doc["body"]["play"].as_str().filter(|p| *p != "none").unwrap_or("fed")));
     }
     for (k, plain) in [("filter", &["off", "lp12", "lp24"][..]), ("filter2", &["off"])] {
         if let Some(m) = doc[k]["model"].as_str().filter(|m| !plain.contains(m)) {

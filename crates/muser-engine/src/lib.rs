@@ -192,6 +192,7 @@ pub mod shimmer;
 pub mod shimmer_extract;
 pub mod slice;
 pub mod stand_in;
+mod synth_body;
 pub mod synth_check;
 pub mod synth_explore;
 mod synth_filter;

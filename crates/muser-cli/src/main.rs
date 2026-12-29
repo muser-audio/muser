@@ -621,6 +621,8 @@ enum YinseCommand {
     /// Anything `muser yinse show` names: filter.cutoff=1200 osc1.level=0.5 osc2.octave=1 env.amp.attack=0.3 lfo1.rate=0.2 voice.mono=true level_db=-3
     /// osc1.table=yinse:wavetable/akwf/epiano (or saw, square, sine, triangle). Lists: mod+=lfo1>filter.cutoff*0.5 mod-=2 lfo+=sine@0.2 macros+=growl osc+=copy.
     /// Filters with a character: filter.model=ladder (diode, ms20, comb, vowel …); a second one: filter2.model=vowel filter2.morph=0.4 filter2.parallel=true;
+    /// A thing that rings instead of (or after) the oscillators: body.shape=string (pipe, tube, bar, wood, plate, skin, bell, glass) body.play=bow (pluck, strike, reed, blow, none);
+    /// body.to=bell body.morph=0.4 turns it into another; mod targets body.force, body.hard, body.at, body.damp, body.morph;
     /// oscillator 1 shaking the cutoff: filter.fm=3; mod targets filter.morph, filter.fm, filter2.cutoff, filter2.resonance, filter2.morph.
     /// Effects: effects+="reverb(mix=0.3, decay_seconds=4)" effects1.mix=0.5 effects-=1 effects=none; for all layers common+=… ; the side path aux+=… .
     /// Layers: layers+=cloudbeer/pluck layers-=2 layer2.gain_db=-6 layer2.transpose=12 layer2.keys=[0,59] layer2.send=0.4 layer2.send_pre=true; layer2.filter.cutoff=900

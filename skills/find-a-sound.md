@@ -55,6 +55,8 @@ What the parts of an instrument are: [synth-design.md](synth-design.md). Sounds 
 | a voice, talking, "wah" | `filter2.model=vowel filter2.resonance=0.6` and an LFO or `env2` on `filter2.morph` |
 | acid, squelchy, rubbery | `filter.model=diode filter.resonance=0.8 filter.drive_db=8`, `env2` on `filter.cutoff` (3 … 4), mono with a glide |
 | warm, fat, vintage | `filter.model=ladder`, `resonance` under 0.3, `drive_db` 3 … 8 |
+| made of something: wood, glass, iron, a string | `body.shape=glass body.play=strike` (or `bow`, `pluck`, `reed`, `blow`), then `body.decay` and `body.damp`; the amp envelope `sustain` 1 |
+| real but unheard of | a hand that does not fit the material (`body.shape=plate body.play=reed`), or halfway: `body.to=bell body.morph=0.4` with an envelope on `body.morph` |
 | underwater, far, foggy | dark, soft, `filter.cutoff` 400 … 900, `space=0.5` |
 | crowd, choir, swarm | drift `wander` with `spread` 1 and 3 … 5 unison voices over unlike tables |
 | turning, dizzy | `moves+=swirl`, `moves+=hollow`; `vector` |

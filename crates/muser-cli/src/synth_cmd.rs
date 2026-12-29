@@ -415,6 +415,20 @@ pub fn show_text(cur: &Value) -> String {
                 num(&p["noise"]["level"])
             );
         }
+        let b = &p["body"];
+        if b["shape"].as_str().is_some_and(|s| s != "off") {
+            let _ = write!(out, "  body: {}", b["shape"].as_str().unwrap_or(""));
+            if let Some(to) = b["to"].as_str().filter(|t| !t.is_empty()) {
+                let _ = write!(out, " -> {to} (morph {})", num(&b["morph"]));
+            }
+            let _ = write!(out, ", played: {}", b["play"].as_str().unwrap_or(""));
+            for k in ["force", "hard", "at", "decay", "damp", "stiff", "noise", "box", "input", "dry"] {
+                if b[k].as_f64().is_some_and(|v| v != 0.0) {
+                    let _ = write!(out, ", {k} {}", num(&b[k]));
+                }
+            }
+            out.push('\n');
+        }
         for k in ["filter", "filter2"] {
             let f = &p[k];
             if k == "filter2" && f["model"].as_str().is_none_or(|m| m == "off") {
@@ -1161,6 +1175,9 @@ pub fn set(instrument: &str, sets: &[String], project: Option<&str>, no_check: b
                     if !p["env"][k].is_object() {
                         p["env"][k] = serde_json::to_value(ys::Env::default())?;
                     }
+                }
+                if path.starts_with("body.") && !p["body"].is_object() {
+                    p["body"] = serde_json::to_value(ys::Body::default())?;
                 }
                 if path.starts_with("filter2.") && !p["filter2"].is_object() {
                     p["filter2"] = serde_json::to_value(ys::Filter::default())?;

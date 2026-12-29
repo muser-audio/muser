@@ -173,6 +173,12 @@ Object.assign(I18N.zh, { tabs: { sound: "声音", mod: "调制", fx: "效果", a
   scales: { major: "大调", minor: "小调", pentatonic: "五声", "minor-pentatonic": "小调五声", dorian: "多利亚", "whole-tone": "全音", fifths: "五度", octaves: "八度", semitones: "半音" }, noWires: "还没有东西自己会动。", asTable: "表格", asCables: "连线", checkShort: "体检" });
 Object.assign(I18N.en, { filterNo: (n) => `Filter ${n}`, morphVowel: "vowel", morphComb: "dull", filterFm: "FM ← 1", filterFmT: "Oscillator 1 shakes the cutoff, this many octaves", after1: "after 1", beside1: "beside 1", routeT: "Where the second filter sits",
   filterNames: { off: "off", lp12: "low-pass 12", lp24: "low-pass 24", hp12: "high-pass 12", hp24: "high-pass 24", bp12: "band-pass", notch: "notch", ladder: "Moog ladder 24", ladder12: "Moog ladder 12", diode: "303 diode", ms20: "MS-20 low-pass", ms20hp: "MS-20 high-pass", comb: "comb: string", "comb-": "comb: pipe", vowel: "vowel" } });
+Object.assign(I18N.en, { body: "Body", bodyTo: "turns into", bodyMorph: "morph", bodyForce: "force", bodyHard: "hard", bodyAt: "where", bodyDecay: "ring s", bodyDamp: "dull", bodyNoise: "touch", bodyInput: "osc in", bodyBox: "in a box", bodyBoxSize: "box size", bodyStiff: "stiff", bodyDry: "osc past it", bodyWide: "wide", bodyLevel: "level", bodyPlay: "Played by",
+  bodyHint: "A thing that rings, before the filters. While it is on, the oscillators and the noise are heard only as far as you let them in (osc in) or past it (osc past it). Each line in the picture is one of its tones: how high, and how long it rings. Drag the picture: left and right morphs, up and down is how long it rings.",
+  bodyNames: { off: "off", string: "string", pipe: "open pipe", tube: "stopped tube", bar: "metal bar", wood: "wooden bar", plate: "metal plate", skin: "drum skin", bell: "bell", glass: "glass" }, playNames: { none: "oscillators only", pluck: "plucked", strike: "struck", bow: "bowed", reed: "a reed", blow: "blown" } });
+Object.assign(I18N.zh, { body: "共鸣体", bodyTo: "变成", bodyMorph: "变多少", bodyForce: "力气", bodyHard: "软硬", bodyAt: "位置", bodyDecay: "余音 秒", bodyDamp: "闷", bodyNoise: "手的声音", bodyInput: "灌振荡器", bodyBox: "琴箱", bodyBoxSize: "琴箱大小", bodyStiff: "弦多硬", bodyDry: "振荡器原声", bodyWide: "左右散开", bodyLevel: "音量", bodyPlay: "怎么弄响",
+  bodyHint: "一样会响的东西，在滤波器前面。开着的时候，振荡器和噪声只有灌进去的（灌振荡器）、或者绕过去的（振荡器原声）才听得到。图里一条线是它的一个音：多高、响多久。拖图：左右是变多少，上下是余音多长。",
+  bodyNames: { off: "关", string: "弦", pipe: "开口的管", tube: "一头堵着的管", bar: "金属条", wood: "木条", plate: "铁板", skin: "鼓皮", bell: "钟", glass: "玻璃杯" }, playNames: { none: "只灌振荡器", pluck: "拨", strike: "敲", bow: "拉弓", reed: "吹簧片", blow: "吹气" } });
 Object.assign(I18N.zh, { filterNo: (n) => `滤波器 ${n}`, morphVowel: "元音", morphComb: "磨暗", filterFm: "FM ← 1", filterFmT: "振荡器 1 推着截止抖，抖几个八度", after1: "接在 1 后面", beside1: "和 1 并排", routeT: "第二个滤波器放在哪",
   filterNames: { off: "关", lp12: "低通 12", lp24: "低通 24", hp12: "高通 12", hp24: "高通 24", bp12: "带通", notch: "陷波", ladder: "Moog 梯形 24", ladder12: "Moog 梯形 12", diode: "303 二极管", ms20: "MS-20 低通", ms20hp: "MS-20 高通", comb: "梳状 · 弦", "comb-": "梳状 · 管", vowel: "元音" } });
 Object.assign(I18N.en, { srcBlend: "Blend of two", blendHint: "Two recordings are taken apart into harmonics, pitch, loudness and noise, mixed, and made into one new sound - one instrument, not two playing together. Give each side one held (or plucked) note.",
@@ -195,7 +201,7 @@ const t = (k, ...a) => { const v = I18N[lang][k] || I18N.en[k] || k; return type
 const color = (name, a) => (window.muserColor ? window.muserColor(name, a) : getComputedStyle(document.documentElement).getPropertyValue(name).trim());
 const MAX_OSC = 4, OSC_T = ["position", "warp", "level", "pitch", "pan", "detune", "fm", "ring", "join", "spread", "phase", "stereo"];
 // 调制能去的地方：有几个振荡器就列几个的
-const TARGETS_ALL = ["pitch", "filter.cutoff", "filter.resonance", "filter.morph", "filter.fm", "filter2.cutoff", "filter2.resonance", "filter2.morph", "sub.level", "noise.level", "level", "width"];
+const TARGETS_ALL = ["pitch", "filter.cutoff", "filter.resonance", "filter.morph", "filter.fm", "filter2.cutoff", "filter2.resonance", "filter2.morph", "body.force", "body.hard", "body.at", "body.damp", "body.morph", "sub.level", "noise.level", "level", "width"];
 const targetsNow = () => [...(P ? P.osc : [{}]).flatMap((o, n) => [...OSC_T, ...(o.blend ? ["mix"] : []), ...(o.drift ? ["layer", "drift"] : [])].map((k) => `osc${n + 1}.${k}`)), ...TARGETS_ALL, ...(cur && cur.vector ? ["vector.x", "vector.y", "vector.depth"] : [])];
 // 调频、调幅、环形调制、同步里的"另一个"是第几个（1 起）：写了 by 就是它；不写是下一个（最后一个的是第一个）
 const otherOf = (i) => { const o = P.osc[i], n = P.osc.length; return o.by ? o.by : n > 1 ? ((i + 1) % n) + 1 : 1; };
@@ -1077,7 +1083,35 @@ function filterCanvas(F, which, height) {
     if (m && !off) { const [hz, res] = m[which]; g.lineWidth = 2; draw(g, W, H, res, hz, Math.min(1, Math.max(0, morph + (m.mods[which + ".morph"] || 0))), color("--accent-2"), color("--accent-2", 0.14)); }
   }, { live: true, down: (x, y, W, H) => { const c0 = Math.log(F.cutoff), r0 = F.resonance; return (x2, y2) => { F.cutoff = Math.round(Math.exp(Math.min(hi, Math.max(lo, c0 + (x2 - x) / W * (hi - lo))))); F.resonance = Math.round(Math.min(1, Math.max(0, r0 + (y - y2) / H)) * 100) / 100; rots.forEach((f) => f()); }; } });
 }
+// 共鸣体：一条线是它的一个音，横着是多高，竖着是响多久；变着的时候线跟着走
+const ringing = () => !!P.body && P.body.shape !== "off";
+function bodyCanvas(B, height) {
+  const lo = Math.log(0.45), hi = Math.log(40), unit = (v) => Math.min(1, Math.max(0, v));
+  return canvas(height, (g, W, H) => {
+    const from = L.body.ratios[B.shape]; if (!from) return;
+    const m = now(), add = (k) => (m && m.mods["body." + k]) || 0, to = B.to && L.body.ratios[B.to], x = to ? unit(B.morph + add("morph")) : 0, damp = unit(B.damp + add("damp"));
+    g.lineWidth = 2; g.strokeStyle = color("--accent-2");
+    from.forEach((a, i) => { const r = a ** (1 - x) * (to ? to[i] : a) ** x, long = B.decay / Math.max(0.2, r) ** (2.2 * damp), px = W * (Math.log(r) - lo) / (hi - lo), tall = (H - 10) * unit(Math.log(long / 0.01) / Math.log(3000)); g.beginPath(); g.moveTo(px, H - 2); g.lineTo(px, H - 2 - Math.max(2, tall)); g.stroke(); });
+  }, { live: true, down: (x, y, W, H) => { const m0 = B.morph, d0 = Math.log(B.decay); return (x2, y2) => { if (B.to) B.morph = Math.round(unit(m0 + (x2 - x) / W) * 100) / 100; B.decay = Math.round(Math.exp(Math.min(Math.log(30), Math.max(Math.log(0.05), d0 + (y - y2) / H * 4))) * 100) / 100; rots.forEach((f) => f()); }; } });
+}
+const bodyNames = (list) => list.map((k) => [k, t("bodyNames")[k] || k]);
+function bodyCard() {
+  const B = P.body || L.body.new;
+  return el("div", { class: "card edit" }, el("p", { class: "muted small" }, t("bodyHint")),
+    knob(B, "noise", t("bodyNoise"), 0, 1.5, 0.01), knob(B, "input", t("bodyInput"), 0, 1, 0.01), knob(B, "dry", t("bodyDry"), 0, 1, 0.01), knob(B, "stiff", t("bodyStiff"), 0, 1, 0.01), knob(B, "box", t("bodyBox"), 0, 1, 0.01), knob(B, "box_size", t("bodyBoxSize"), 0.3, 4, 0.05), knob(B, "wide", t("bodyWide"), 0, 1, 0.01), knob(B, "level", t("bodyLevel"), 0, 1.5, 0.01));
+}
+const filterPages = () => el("div", { class: "pages" }, [2, 0, 1].map((n) => el("button", { class: (n === filterPage ? "on" : "") + ((n === 1 && second()) || (n === 2 && ringing()) ? " used" : ""), "aria-pressed": String(n === filterPage), onclick: () => { filterPage = n; paintEditor(); } }, n === 2 ? t("body") : t("filterNo", n + 1))));
+function bodyPanel() {
+  const B = P.body || { ...L.body.new }, off = B.shape === "off";
+  const r = (key, label, lo, hi, def, mod, extra = {}) => rot(B, key, label, lo, hi, def, { colour: "var(--c)", mod: mod && "body." + key, ...extra });
+  const choose = (key, label, list, style) => { const s = el("select", { style, "aria-label": label, title: label, disabled: ro() }, list.map(([v, n]) => el("option", { value: v, selected: v === (B[key] || "") }, n))); s.onchange = () => { B[key] = s.value; if (key === "to" && s.value && !B.morph) B.morph = 0.5; if (key === "play" && s.value === "none" && !B.input) B.input = 1; P.body = B; touched(); paintEditor(); }; return s; };
+  return panel("filter", "--accent-2", [el("b", {}, t("body")), choose("shape", t("body"), bodyNames(L.body.shapes), "flex:1;min-width:0"), off ? null : more(t("body"), () => [bodyCard()])], bodyCanvas(B, tall(112)),
+    el("div", { class: "cells" }, off ? null : [choose("play", t("bodyPlay"), L.body.plays.map((k) => [k, t("playNames")[k] || k])), choose("to", t("bodyTo"), [["", `${t("bodyTo")} —`], ...bodyNames(L.body.shapes.slice(1)).map(([v, n]) => [v, `→ ${n}`])])]),
+    filterPages(),
+    off ? null : knobs(B.play === "none" ? r("input", t("bodyInput"), 0, 1, 0) : [r("force", t("bodyForce"), 0, 1, 0.6, true), r("hard", t("bodyHard"), 0, 1, 0.5, true)], r("at", t("bodyAt"), 0, 0.5, 0.13, true), r("decay", t("bodyDecay"), 0.05, 30, 3, false, { log: true }), r("damp", t("bodyDamp"), 0, 1, 0.4, true), B.to ? r("morph", t("bodyMorph"), 0, 1, 0, true) : null));
+}
 function filterPanel() {
+  if (filterPage === 2) return bodyPanel();
   const two = filterPage === 1, which = two ? "filter2" : "filter", F = P[which] || { model: "off", cutoff: 1000, resonance: 0.3, drive_db: 0, keytrack: 0 };
   const r = (obj, key, label, lo, hi, def, mod, extra = {}) => rot(obj, key, label, lo, hi, def, { colour: "var(--c)", mod, ...extra });
   const model = el("select", { style: "flex:1;min-width:0", "aria-label": `${t("filterNo", two ? 2 : 1)} · ${t("model")}`, disabled: ro() }, L.filters.map((m) => el("option", { value: m, selected: m === F.model }, t("filterNames")[m] || m)));
@@ -1093,7 +1127,7 @@ function filterPanel() {
   const off = two && F.model === "off";
   return panel("filter", "--accent-2", [el("b", {}, t("filter")), model, more(t("sFilter"), () => [restCard()])], filterCanvas(F, which, tall(112)),
     el("div", { class: "cells" }, two ? null : cell(P.sub, "octave", t("subOct"), -2, 0, -1, { int: true }), off ? null : cell(F, "drive_db", t("drive"), 0, 36, 0, { digits: 1 }), two ? (off ? null : route) : cell(F, "fm", t("filterFm"), 0, 8, 0, { digits: 1 })),
-    el("div", { class: "pages" }, [0, 1].map((n) => el("button", { class: (n === filterPage ? "on" : "") + (n && second() ? " used" : ""), "aria-pressed": String(n === filterPage), onclick: () => { filterPage = n; paintEditor(); } }, t("filterNo", n + 1)))),
+    filterPages(),
     off ? null : knobs(r(F, "cutoff", t("cutoff"), 20, 20000, 20000, which + ".cutoff", { log: true, live: (v, a) => v * Math.pow(2, a) }), r(F, "resonance", t("resonance"), 0, 1, 0, which + ".resonance"), morph ? r(F, "morph", morph, 0, 1, 0, which + ".morph") : null, r(F, "keytrack", t("keytrack"), 0, 1, 0), two ? null : [r(P.sub, "level", t("subLevel"), 0, 1, 0, "sub.level"), r(P.noise, "level", t("noise"), 0, 1, 0, "noise.level")]));
 }
 // 包络：拖三个点；响着的时候一个亮点沿着线走
@@ -1226,7 +1260,7 @@ function synthCables() {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"); svg.id = "cables";
   return el("div", {}, el("p", { class: "muted small" }, t("backHintSynth")), el("div", { class: "rack back", id: "rackBox" },
     ...P.osc.map((_, n) => back("osc" + n, `${t("sOsc")} ${n + 1}`, ["instrument", "OSC"], oscIns(n + 1), [])),
-    back("filter", t("sFilter"), ["effect", "FILTER"], [["filter.cutoff", "cutoff"], ["filter.resonance", "resonance"], ["filter.morph", "morph"], ["filter.fm", "fm"], ...(second() ? ["cutoff", "resonance", "morph"].map((k) => ["filter2." + k, k + " 2"]) : []), ["sub.level", "sub"], ["noise.level", "noise"], ["pitch", "pitch"], ["level", "level"], ["width", "width"]], []),
+    back("filter", t("sFilter"), ["effect", "FILTER"], [["filter.cutoff", "cutoff"], ["filter.resonance", "resonance"], ["filter.morph", "morph"], ["filter.fm", "fm"], ...(second() ? ["cutoff", "resonance", "morph"].map((k) => ["filter2." + k, k + " 2"]) : []), ...(ringing() ? ["force", "hard", "at", "damp", "morph"].map((k) => ["body." + k, "body " + k]) : []), ["sub.level", "sub"], ["noise.level", "noise"], ["pitch", "pitch"], ["level", "level"], ["width", "width"]], []),
     back("env", t("sEnv"), ["lfo", "ENV"], [], envKeys().slice(1).map((k) => [k, k])),
     back("lfo", t("sLfo"), ["lfo", "LFO"], [], P.lfo.map((_, i) => ["lfo" + (i + 1), "lfo" + (i + 1)])),
     back("mod", t("sMod"), ["mix", "MOD"], [], [...P.macros.filter((m) => m.name).map((m) => [m.name, m.name]), ["velocity", "velocity"], ["key", "key"], ["wheel", "wheel"], ["bend", "bend"], ["pressure", "pressure"], ["random", "random"]]), svg));
