@@ -258,14 +258,17 @@ impl PartialsState {
 /// 泛音偏了以后听起来高了多少（八度）。耳朵拿一排整齐的泛音去对：几百赫兹的最算数；偏过 3% 的渐渐不算，过 8% 就当是另一个声音了——
 /// 所以拉开一点的弦要整个放低（调琴的人也这么调），拉成钟就还听第一个。
 fn heard(off: &[f64; HEARD], table: &[(f32, f32)], hz: f64) -> f64 {
-    let (mut sum, mut all) = (0.0, 1e-9);
-    for (i, (off, (re, im))) in off.iter().zip(table).enumerate() {
-        let khz = hz * (i as f64 + 1.0) / 1000.0;
-        let near = ((0.111 - off.abs()) / 0.068).clamp(0.0, 1.0);
-        let w = near * (f64::from(re * re + im * im) / (1.0 + 0.07 * (khz / 0.7 - 0.7 / khz).powi(2))).powf(0.75);
-        (sum, all) = (sum + w * off, all + w);
-    }
-    sum / all
+    // 那排整齐的泛音跟着听到的音高走，偏多少是对着它说的：来回对几遍
+    (0..4).fold(0.0, |heard, _| {
+        let (mut sum, mut all) = (0.0, 1e-9);
+        for (i, (off, (re, im))) in off.iter().zip(table).enumerate() {
+            let khz = hz * (i as f64 + 1.0) / 1000.0;
+            let near = ((0.111 - (off - heard).abs()) / 0.068).clamp(0.0, 1.0);
+            let w = near * (f64::from(re * re + im * im) / (1.0 + 0.07 * (khz / 0.7 - 0.7 / khz).powi(2))).powf(0.75);
+            (sum, all) = (sum + w * off, all + w);
+        }
+        sum / all
+    })
 }
 
 /// 一个齐奏声部分到几个泛音。
@@ -284,6 +287,7 @@ mod tests {
         let cents = |stretch: f64, hz: f64| 1200.0 * heard(&std::array::from_fn(|i| stretch * (i as f64 + 1.0).log2()), &saw, hz);
         assert_eq!(cents(0.0, 110.0), 0.0);
         assert!((20.0..50.0).contains(&cents(0.018, 110.0)), "{}", cents(0.018, 110.0));
+        assert!((50.0..100.0).contains(&cents(0.04, 110.0)), "{}", cents(0.04, 110.0));
         assert!(cents(0.3, 110.0) < 1.0, "{}", cents(0.3, 110.0));
     }
 }
