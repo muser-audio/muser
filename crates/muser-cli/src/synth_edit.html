@@ -238,7 +238,7 @@ function touched(redraw = true) { if (ro()) return; dirty = true; paintHead(); i
 // —— 左边的清单 ——
 let browserOpen = false;
 const makers = [["newOne", () => makeOwn(null, "synth")], ["newRack", () => makeOwn(null, "rack")], ["newDrum", () => makeOwn(null, "drum")], ["explore", () => openExplore()]].map(([k, go]) => [k, el("button", { type: "button", onclick: go })]);
-Browser.mount($("browser"), { open: (spec) => openOne(spec), current: () => cur && cur.spec, only: /^yinse:(synth|rack|drum)\//, actions: el("div", { class: "sb-actions" }, makers.map((m) => m[1])), fold: () => showBrowser(false) });
+Browser.mount($("browser"), { open: (spec) => openOne(spec), current: () => cur && cur.spec, only: /^yinse:(synth|rack|drum)\//, actions: el("div", { class: "sb-actions" }, makers.map((m) => m[1])) });
 function showBrowser(open) {
   browserOpen = open; $("browser").hidden = !open;
   const b = $("patchName"); if (b) b.setAttribute("aria-expanded", String(open)); if (open) { Browser.mark(); Browser.focus(); }
