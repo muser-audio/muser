@@ -1001,6 +1001,12 @@ impl Pedal for Swell {
 pub(crate) fn pitch_of(ring: &[f32], at: usize, rate: f64) -> Option<f64> {
     let n = ring.len();
     let x: Vec<f32> = (0..n).map(|i| ring[(at + i) % n]).collect();
+    pitch_in(&x, rate).filter(|p| p.1 >= 0.6).map(|p| p.0)
+}
+
+/// 一段声音里最可能的音高，和它有多像周期的（1 是一模一样地重复）。
+pub(crate) fn pitch_in(x: &[f32], rate: f64) -> Option<(f64, f32)> {
+    let n = x.len();
     let energy: f32 = x.iter().map(|v| v * v).sum();
     if energy < 1e-7 {
         return None;
@@ -1015,14 +1021,11 @@ pub(crate) fn pitch_of(ring: &[f32], at: usize, rate: f64) -> Option<f64> {
     };
     let scores: Vec<f32> = (lo..=hi).map(ac).collect();
     let top = scores.iter().cloned().fold(f32::MIN, f32::max);
-    if top < 0.6 {
-        return None;
-    }
     // 第一个够高的峰（不是最高的：两倍周期处一样高，取了它就低了八度）
     let k = (1..scores.len() - 1).find(|&k| scores[k] > 0.9 * top && scores[k] >= scores[k - 1] && scores[k] >= scores[k + 1])?;
     let (a, b, c) = (scores[k - 1], scores[k], scores[k + 1]);
     let fine = if (a - 2.0 * b + c).abs() > 1e-9 { 0.5 * (a - c) / (a - 2.0 * b + c) } else { 0.0 };
-    Some(rate / ((lo + k) as f64 + f64::from(fine)))
+    Some((rate / ((lo + k) as f64 + f64::from(fine)), top))
 }
 
 /// 回授：一个音拖住不动的时候，它的某一次泛音慢慢起来、盖在它上面。

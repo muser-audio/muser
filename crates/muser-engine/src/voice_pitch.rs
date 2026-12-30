@@ -6,14 +6,17 @@
 //! 反过来，把每一段自己拉长压短，就只动共振峰。
 //!
 //! 切在哪：每一段在"上一段加整数个周期"的附近，挪到和上一段最像的地方，相邻的段就对得齐。
-//! 认不出音高的地方（辅音、气声、停顿）照原样放，不移。要往后看几十毫秒，这段延迟报给渲染，由它补齐。
+//! 辅音、气声不分周期，照原来的时间放（共振峰照样改）；声带在响、只是认不准音高的地方，照前后的音高移——原样放出去，
+//! 说话的时候就会漏出原来那个人（量过：说话里五分之一的浊音认不准）。
+//! 高处的气声不跟着段走：升高的时候同一段要放两遍，沙沙声放两遍就成了蜂鸣，所以每次错开一点取。
+//!要往后看几十毫秒，这段延迟报给渲染，由它补齐。
 
 use std::collections::VecDeque;
 use std::f64::consts::PI;
 
 use manguebyte::prelude::{AudioBuffer, ProcessContext, ProcessSpec, Processor};
 
-use crate::pedals::{lanczos, pitch_of, Pedal};
+use crate::pedals::{lanczos, pitch_in, Pedal};
 
 /// 最低认到这个音高（和 [`pitch_of`] 一样）。
 const LOWEST_HZ: f64 = 70.0;
@@ -21,6 +24,8 @@ const LOWEST_HZ: f64 = 70.0;
 const HOP: f64 = 0.005;
 const WINDOW: f64 = 0.043;
 /// 段的中心每段最多往声带那一下挪几个周期；找那一下时看前后几个周期的能量。
+/// 每段靠过去差的几分之几：一步到位会来回抖，音高跟着抖几个音分。
+const EASE: f64 = 0.01;
 const PULL: f64 = 0.004;
 const WIDE: f64 = 0.4;
 /// 认不出音高的地方一段多长（秒）。
@@ -47,31 +52,89 @@ enum Aim {
     Tune { notes: [bool; 12], speed_ms: f64, strength: f64, formant: f64, now: Option<f64>, pull: f64, quiet: f64 },
 }
 
-/// 听音高：最近的一段声音（四分之一采样率）。
+/// 二阶低通（Butterworth）。
+#[derive(Clone, Copy, Default)]
+struct Low {
+    b: f64,
+    a: [f64; 2],
+    z: [f64; 2],
+}
+
+impl Low {
+    fn new(hz: f64, sr: f64) -> Self {
+        let w = 2.0 * PI * hz / sr;
+        let (cos, alpha) = (w.cos(), w.sin() / std::f64::consts::SQRT_2);
+        Self { b: (1.0 - cos) / 2.0 / (1.0 + alpha), a: [-2.0 * cos / (1.0 + alpha), (1.0 - alpha) / (1.0 + alpha)], z: [0.0; 2] }
+    }
+    fn next(&mut self, x: f32) -> f32 {
+        let x = f64::from(x) * self.b;
+        let y = x + self.z[0];
+        self.z = [2.0 * x - self.a[0] * y + self.z[1], x - self.a[1] * y];
+        y as f32
+    }
+}
+
+/// 这一刻听到了什么。
+#[derive(Clone, Copy, PartialEq)]
+enum Sound {
+    /// 有音高（MIDI 半音）
+    Note(f64),
+    /// 声带在响，可是认不准音高（滑得快、沙哑、刚开口）
+    Rough,
+    /// 辅音、气声、静音
+    Breath,
+}
+
+/// 听音高：最近的一段声音，只留低处（四分之一采样率）——说话里的气声会把高处搅乱，低处还是整齐的。
 #[derive(Default)]
 struct Ear {
+    low: Low,
     ring: Vec<f32>,
+    /// 同一刻全部的能量
+    all: Vec<f32>,
     at: usize,
     sum: f32,
     count: usize,
+    last: Option<f64>,
 }
 
 impl Ear {
     fn new(sr: f64) -> Self {
-        Self { ring: vec![0.0; (WINDOW * sr / 4.0) as usize], ..Default::default() }
+        let n = (WINDOW * sr / 4.0) as usize;
+        Self { low: Low::new(900.0, sr), ring: vec![0.0; n], all: vec![0.0; n], ..Default::default() }
     }
     fn push(&mut self, x: f32) {
-        self.sum += x;
+        let y = self.low.next(x);
+        self.sum += x * x;
         self.count += 1;
         if self.count.is_multiple_of(4) {
-            self.ring[self.at] = self.sum / 4.0;
+            self.ring[self.at] = y;
+            self.all[self.at] = self.sum / 4.0;
             self.at = (self.at + 1) % self.ring.len();
             self.sum = 0.0;
         }
     }
-    /// 现在的音高（MIDI 半音）。
-    fn hear(&self, sr: f64) -> Option<f64> {
-        pitch_of(&self.ring, self.at, sr / 4.0).map(|hz| 69.0 + 12.0 * (hz / 440.0).log2())
+    fn hear(&mut self, sr: f64) -> Sound {
+        let n = self.ring.len();
+        let x: Vec<f32> = (0..n).map(|i| self.ring[(self.at + i) % n]).collect();
+        // 正中间那一半：音高变得快、刚开口的时候，整段对不齐，短的才对得上
+        let mid = &x[n / 4..n - n / 4];
+        let all: f32 = (n / 4..n - n / 4).map(|i| self.all[(self.at + i) % n]).sum();
+        let share = mid.iter().map(|v| v * v).sum::<f32>() / all.max(1e-9);
+        let note = |p: (f64, f32)| (69.0 + 12.0 * (p.0 / 440.0).log2(), p.1);
+        let (long, short) = (pitch_in(&x, sr / 4.0).map(note), pitch_in(mid, sr / 4.0).map(note));
+        let near = |p: &(f64, f32)| self.last.is_some_and(|l| (l - p.0).abs() < 2.0);
+        let found = long
+            .filter(|p| p.1 >= 0.7)
+            .or(short.filter(|p| p.1 >= 0.85 || (p.1 >= 0.6 && near(p))))
+            .or(long.filter(|p| p.1 >= 0.6 || (p.1 >= 0.4 && near(p))))
+            .filter(|_| share > 0.05);
+        self.last = found.map(|p| p.0);
+        match found {
+            Some(p) => Sound::Note(p.0),
+            None if share > 0.2 && all > 1e-7 * n as f32 => Sound::Rough,
+            None => Sound::Breath,
+        }
     }
 }
 
@@ -95,13 +158,19 @@ pub struct VoicePitch {
     ear: Ear,
     guide: Ear,
     /// 听到的头几次（取中位数，去掉偶尔认错的八度），然后是定下来的
-    raw: [Option<f64>; 3],
+    raw: [Sound; 3],
     heard: VecDeque<Option<Heard>>,
     heard_at: f64,
     /// 下一段放在哪、上一段放在哪、上一段取自哪
     next: f64,
     last: f64,
     mark: Option<f64>,
+    /// 高处（4 kHz 以上，各声道，最后一条是单声道的和）、分它出来的滤波器、错开多少用的随机数
+    high: Vec<Vec<f32>>,
+    split: Vec<Low>,
+    dice: u32,
+    /// 最近认准的音高：认不准的时候用它
+    known: Option<f64>,
 }
 
 impl VoicePitch {
@@ -115,12 +184,16 @@ impl VoicePitch {
             n: 0,
             ear: Ear::default(),
             guide: Ear::default(),
-            raw: [None; 3],
+            raw: [Sound::Breath; 3],
             heard: VecDeque::new(),
             heard_at: 0.0,
             next: 0.0,
             last: 0.0,
             mark: None,
+            high: Vec::new(),
+            split: Vec::new(),
+            dice: 1,
+            known: None,
         }
     }
 
@@ -148,13 +221,25 @@ impl VoicePitch {
     fn listen(&mut self) {
         self.raw.rotate_left(1);
         self.raw[2] = self.ear.hear(self.sr);
-        // 中间那一次的：三次里的中位数（中间那次没认出来就是没有）
-        let from = self.raw[1].map(|p| {
-            let mut near = [self.raw[0].unwrap_or(p), p, self.raw[2].unwrap_or(p)];
-            near.sort_by(f64::total_cmp);
-            near[1]
-        });
-        let guide = matches!(self.aim, Aim::Tune { .. }).then(|| self.guide.hear(self.sr)).flatten();
+        // 中间那一次的：三次里的中位数
+        let or = |s: Sound, p: f64| if let Sound::Note(n) = s { n } else { p };
+        let from = match self.raw[1] {
+            Sound::Note(p) => {
+                let mut near = [or(self.raw[0], p), p, or(self.raw[2], p)];
+                near.sort_by(f64::total_cmp);
+                self.known = Some(near[1]);
+                self.known
+            }
+            // 认不准：接下来那一次认出来了就用它，不然用刚才的
+            Sound::Rough => {
+                if let Sound::Note(n) = self.raw[2] {
+                    self.known = Some(n);
+                }
+                Some(self.known.unwrap_or(48.0))
+            }
+            Sound::Breath => None,
+        };
+        let guide = matches!(self.aim, Aim::Tune { .. }).then(|| self.guide.hear(self.sr)).and_then(|s| if let Sound::Note(n) = s { Some(n) } else { None });
         let to = match (&mut self.aim, from) {
             (Aim::Shift { semitones, cents, .. }, p) => p.map(|p| p + *semitones + *cents / 100.0),
             (Aim::Tune { now, pull, quiet, .. }, None) => {
@@ -165,6 +250,8 @@ impl VoicePitch {
                 }
                 None
             }
+            // 认不准的时候不挑新的音，照刚才拉了多少接着拉
+            (Aim::Tune { strength, pull, .. }, Some(p)) if self.raw[1] == Sound::Rough => Some(p + *pull * *strength),
             (Aim::Tune { notes, speed_ms, strength, now, pull, quiet, .. }, Some(p)) => {
                 *quiet = 0.0;
                 let want = match guide {
@@ -245,8 +332,12 @@ impl VoicePitch {
         // 上一段是从小数的位置取的：零头也带过来
         let mark = guess as f64 + (k as i64 - reach) as f64 + fine + (prev - from as f64);
         // 元音变了，最响的那一下会挪：慢慢跟过去（一段挪千分之几个周期，听不出音高动）
+        // 修音只挪一点点，段本来就接得上，不用跟（跟了会偏几个音分）
+        if matches!(self.aim, Aim::Tune { .. }) {
+            return mark;
+        }
         let most = period * PULL;
-        mark + (self.thump(mark, period) - mark).clamp(-most, most)
+        mark + (EASE * (self.thump(mark, period) - mark)).clamp(-most, most)
     }
 
     /// `around` 前后半个周期里声带"嗡"的那一下在哪：能量最集中的地方。段以它为中心，各次谐波在段的中间是同相的，
@@ -259,8 +350,28 @@ impl VoicePitch {
         (mid - half..=mid + half).max_by(|a, b| energy(*a).total_cmp(&energy(*b))).unwrap_or(mid) as f64
     }
 
-    /// 把一段加进输出。`fade`：两边渐隐多长；`from`：取自哪；`rate`：读多快。
-    fn lay(&mut self, at: f64, from: f64, (left, right): (f64, f64), rate: f64, gain: f64, tau: i64) {
+    /// 高处隔一个周期像不像（0 是气声，1 是整齐的泛音）。
+    fn evenness(&self, at: f64, period: f64) -> f64 {
+        let line = self.high.last().expect("prepared");
+        let get = |i: i64| line[i.rem_euclid(line.len() as i64) as usize];
+        let (at, half) = (at.round() as i64, (period / 2.0) as i64);
+        // 高处的波很短，周期差半个采样就对不上：前后几个采样都试
+        let best = (-3..=3)
+            .map(|k| {
+                let lag = period.round() as i64 + k;
+                let (mut ab, mut aa, mut bb) = (0f32, 1e-12f32, 1e-12f32);
+                for d in -half..=half {
+                    let (a, b) = (get(at + d), get(at + d - lag));
+                    (ab, aa, bb) = (ab + a * b, aa + a * a, bb + b * b);
+                }
+                ab / (aa * bb).sqrt()
+            })
+            .fold(0f32, f32::max);
+        ((f64::from(best) - 0.3) / 0.5).clamp(0.0, 1.0)
+    }
+
+    /// 把一段加进输出。`air`：高处有多整齐、不整齐的那部分错开多少取；`fade`：两边渐隐多长；`from`：取自哪；`rate`：读多快。
+    fn lay(&mut self, at: f64, from: f64, (left, right): (f64, f64), (rate, gain): (f64, f64), air: Option<(f64, f64)>, tau: i64) {
         let (a, b) = (((at - left).ceil() as i64).max(tau), (at + right).floor() as i64);
         let channels = self.made.len();
         let (size, out) = (self.past[0].len() as i64, self.made[0].len() as i64);
@@ -271,8 +382,14 @@ impl VoicePitch {
             let (whole, frac) = (pos.floor(), pos - pos.floor());
             let kernel = lanczos(frac);
             let first = whole as i64 - 3;
+            let read =
+                |line: &[f32], first: i64| -> f32 { kernel.iter().enumerate().map(|(i, k)| k * line[(first + i as i64).rem_euclid(size) as usize]).sum() };
             for c in 0..channels {
-                let v: f32 = kernel.iter().enumerate().map(|(i, k)| k * self.past[c][(first + i as i64).rem_euclid(size) as usize]).sum();
+                let mut v = read(&self.past[c], first);
+                if let Some((even, off)) = air.filter(|a| a.0 < 0.999) {
+                    let other = read(&self.high[c], first + off as i64);
+                    v += (even - 1.0) as f32 * read(&self.high[c], first) + (1.0 - even * even).sqrt() as f32 * other;
+                }
                 self.made[c][t.rem_euclid(out) as usize] += v * (w * gain) as f32;
             }
         }
@@ -287,7 +404,10 @@ impl VoicePitch {
                     let len = |st: f64| self.sr / (440.0 * 2f64.powf((st - 69.0) / 12.0));
                     (Some(len(from)), len(to), self.squeeze(to - from))
                 }
-                None => (None, (PLAIN * self.sr).round(), self.squeeze(0.0)),
+                None => {
+                    let moved = if let Aim::Shift { semitones, cents, .. } = self.aim { semitones + cents / 100.0 } else { 0.0 };
+                    (None, (PLAIN * self.sr).round(), self.squeeze(moved))
+                }
             };
             let half = period.unwrap_or(gap) / rate;
             if c - half.max(gap) - 1.0 > tau as f64 {
@@ -298,13 +418,18 @@ impl VoicePitch {
                     let from = self.cut(c, p);
                     self.mark = Some(from);
                     // 段摆得密（稀）了，响度补回来；段自己压短了也是
-                    self.lay(c, from, (half, half), rate, (gap / p * rate).sqrt(), tau);
+                    // 高处有多像周期的：越不像，越要错开取；没怎么移就不用
+                    let even = self.evenness(from, p);
+                    let moved = (12.0 * (p / gap).log2().abs()).min(1.0);
+                    self.dice = self.dice.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                    let off = (f64::from(self.dice >> 8) / 16_777_216.0 - 0.5) * p;
+                    self.lay(c, from, (half, half), (rate, (gap / p * rate).sqrt()), Some((1.0 - (1.0 - even) * moved, off)), tau);
                 }
                 None => {
                     self.mark = None;
                     // 原样放：两边渐隐正好接上，加起来是 1
                     let c = c.round();
-                    self.lay(c, c, ((c - self.last).max(1.0), gap), rate, 1.0, tau);
+                    self.lay(c, c, ((c - self.last).max(1.0), gap), (rate, 1.0), None, tau);
                     self.next = c;
                 }
             }
@@ -325,12 +450,16 @@ impl VoicePitch {
         for i in 0..buffer.num_frames() {
             let at = (self.n % size) as usize;
             let mut sum = 0.0;
+            let mut high = 0.0;
             for c in 0..channels {
                 let x = buffer.channel(c)[i];
+                self.high[c][at] = x - self.split[c].next(x);
+                high += self.high[c][at] / channels as f32;
                 self.past[c][at] = x;
                 sum += x / channels as f32;
             }
             self.past.last_mut().expect("prepared")[at] = sum;
+            self.high.last_mut().expect("prepared")[at] = high;
             self.ear.push(sum);
             if let Some((s, offset)) = key {
                 let k = offset + i;
@@ -359,6 +488,7 @@ impl Processor<f32> for VoicePitch {
         self.sr = spec.sample_rate;
         let channels = spec.num_channels.max(1);
         self.past = vec![vec![0.0; (0.25 * self.sr) as usize]; channels + 1];
+        self.high = self.past.clone();
         self.made = vec![vec![0.0; (0.25 * self.sr) as usize]; channels];
         self.reset();
     }
@@ -369,9 +499,11 @@ impl Processor<f32> for VoicePitch {
         self.run(buffer, Some(context));
     }
     fn reset(&mut self) {
-        self.past.iter_mut().chain(&mut self.made).for_each(|l| l.fill(0.0));
+        self.past.iter_mut().chain(&mut self.made).chain(&mut self.high).for_each(|l| l.fill(0.0));
         (self.ear, self.guide) = (Ear::new(self.sr), Ear::new(self.sr));
-        (self.n, self.raw, self.heard_at, self.next, self.last, self.mark) = (0, [None; 3], 0.0, 0.0, 0.0, None);
+        (self.n, self.raw, self.heard_at, self.next, self.last, self.mark) = (0, [Sound::Breath; 3], 0.0, 0.0, 0.0, None);
+        self.split = vec![Low::new(4000.0, self.sr); self.made.len()];
+        (self.dice, self.known) = (1, None);
         self.heard.clear();
         if let Aim::Tune { now, pull, quiet, .. } = &mut self.aim {
             (*now, *pull, *quiet) = (None, 0.0, 0.0);
@@ -408,11 +540,12 @@ impl Pedal for VoicePitch {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::pedals::pitch_of;
 
     const SR: f64 = 48_000.0;
 
     /// 一副假嗓子：脉冲过两个共振峰（700、1200 Hz），音高按 `hz(秒)` 走。
-    fn sing(seconds: f64, hz: impl Fn(f64) -> f64) -> Vec<f32> {
+    fn sing(seconds: f64, mut hz: impl FnMut(f64) -> f64) -> Vec<f32> {
         let mut phase = 0.0;
         let mut ring = [[0f64; 2]; 2];
         (0..(seconds * SR) as usize)
@@ -521,6 +654,25 @@ mod tests {
         assert!(level(&y, 3.0 * f) > level(&y, 4.0 * f) + 3.0 && level(&y, 3.0 * f) > level(&y, 9.0 * f) + 12.0);
         let rms = |v: &[f32]| 10.0 * (v.iter().map(|a| f64::from(a * a)).sum::<f64>() / v.len() as f64).log10();
         assert!((rms(&x) - rms(&y)).abs() < 2.0, "{} {}", rms(&x), rms(&y));
+    }
+
+    /// 沙哑的、一开口就在滑的声音认不准音高，也不能把原来的声音原样放出去。
+    #[test]
+    fn a_rough_voice_does_not_leak_through() {
+        // 每 7 毫秒音高乱跳一次（一个八度里）
+        let x = sing(1.5, |t| {
+            let n = (t / 0.007) as u32;
+            90.0 * 2f64.powf(f64::from(n.wrapping_mul(2_654_435_761) >> 8) / 16_777_216.0)
+        });
+        // 嗓子全留：漏出来的话就和原来一模一样
+        let y = through(VoicePitch::shift(10.0, 0.0, 1.0, 1.0), &x, None);
+        let same = |i: usize| {
+            let (a, b) = (&x[i..i + 960], &y[i..i + 960]);
+            let dot = |p: &[f32], q: &[f32]| p.iter().zip(q).map(|(p, q)| p * q).sum::<f32>();
+            dot(a, b) / (dot(a, a) * dot(b, b)).sqrt().max(1e-9)
+        };
+        let leaks = (9_600..67_000).step_by(480).filter(|i| same(*i) > 0.95).count();
+        assert!(leaks < 4, "{leaks} of 120 pieces are the original");
     }
 
     #[test]

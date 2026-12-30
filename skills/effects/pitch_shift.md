@@ -16,7 +16,7 @@ Latest parameters: `muser effects pitch_shift` (MCP: `describe_effect`)
 | `cents` | 0 | -100 – 100 cents | Fine tuning on top: with semitones 0 and mix 0.5, 8-15 cents is a doubling |
 | `grain_ms` | 60 | 20 – 120 ms | The farthest it may jump to find a place where the sound fits together: single notes need little and take little; chords and low notes need 40 or more |
 | `mix` | 0.5 | 0 – 1 | Dry/wet mix: 0.5 the shifted voice beside the original; 1 only the shifted voice |
-| `keep_formants` | 0 | 0 – 1 | For voices: how much of the singer's own colour stays. 0 it moves with the pitch (chipmunk, giant); 1 the same throat singing another note. Above 0 it works on one voice only (chords and noise pass unshifted), grain_ms is not used, and it must be above 0 from the start to be automated |
+| `keep_formants` | 0 | 0 – 1 | For voices: how much of the singer's own colour stays. 0 it moves with the pitch (chipmunk, giant); 1 the same throat singing another note. Above 0 it works on one voice only, sung or spoken (chords come out garbled), grain_ms is not used, and it must be above 0 from the start to be automated |
 
 All parameters can be omitted and take their default when omitted; when a value is out of range, `muser validate` reports the exact location.
 
@@ -81,5 +81,5 @@ All parameters can be omitted and take their default when omitted; when a value 
 - It reads a delay line faster or slower and, when it has to jump, joins where the wave is most alike: single notes and simple chords come out in tune and without gaps (a bass an octave down is exact); a dense mix still roughens.
 - A fixed interval is not in the key: +7 over every note of a scale gives some wrong harmonies. For a harmony in the key write the second voice as notes.
 - A whammy: `mix` 1, `semitones` 0, and an automation of `semitones` (target `effects[i]`) - down to -12 over a bar for a dive bomb, up to 12 over a beat or two for a squeal. While it rests at 0 the sound passes through untouched.
-- For a voice set `keep_formants` 1: the singer's own colour stays (measured on recorded singing a fifth up: the spectrum moves 1-2 dB instead of 4-6). It hears one voice only - chords pass unshifted - and a voice moved up comes out a few dB quieter. To become somebody else use values between: a real smaller person has a higher voice and a shorter throat, but the throat changes far less than the pitch - 0.6-0.7 sounds like a person, 0 like a chipmunk. Sung over a backing, move by 12 so the key stays.
+- For a voice set `keep_formants` 1: the singer's own colour stays (measured on recorded singing a fifth up: the spectrum moves 1-2 dB instead of 4-6). It hears one voice only, sung or spoken (chords come out garbled), and a voice moved up comes out a few dB quieter. To become somebody else use values between: a real smaller person has a higher voice and a shorter throat, but the throat changes far less than the pitch - 0.6-0.7 sounds like a person, 0 like a chipmunk. Sung over a backing, move by 12 so the key stays.
 - An octave below before the amp thickens a lead; after the amp it stays a separate, cleaner voice.

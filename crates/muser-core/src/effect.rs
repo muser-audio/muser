@@ -1451,7 +1451,7 @@ pub static EFFECT_SPECS: &[EffectSpec] = &[
             p("cents", -100.0, 100.0, 0.0, "cents", "Fine tuning on top: with semitones 0 and mix 0.5, 8-15 cents is a doubling"),
             p("grain_ms", 20.0, 120.0, 60.0, "ms", "The farthest it may jump to find a place where the sound fits together: single notes need little and take little; chords and low notes need 40 or more"),
             p("mix", 0.0, 1.0, 0.5, "", "Dry/wet mix: 0.5 the shifted voice beside the original; 1 only the shifted voice"),
-            p("keep_formants", 0.0, 1.0, 0.0, "", "For voices: how much of the singer's own colour stays. 0 it moves with the pitch (chipmunk, giant); 1 the same throat singing another note. Above 0 it works on one voice only (chords and noise pass unshifted), grain_ms is not used, and it must be above 0 from the start to be automated"),
+            p("keep_formants", 0.0, 1.0, 0.0, "", "For voices: how much of the singer's own colour stays. 0 it moves with the pitch (chipmunk, giant); 1 the same throat singing another note. Above 0 it works on one voice only, sung or spoken (chords come out garbled), grain_ms is not used, and it must be above 0 from the start to be automated"),
         ],
         choices: &[],
         example: r#"{ "type": "pitch_shift", "semitones": -12, "mix": 0.5 }"#,
