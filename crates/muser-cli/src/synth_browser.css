@@ -1,5 +1,5 @@
 /* 音色浏览器：左边一栏是去哪找，右边是搜索、筛选、清单。两个合成器页面共用（synth_browser.js） */
-/* 浮在页面左边的一层：点顶上的音色名打开，选好、点别处、按 Esc 收起 */
+/* 浮在页面左边的一层：点顶上的音色名打开；选了不收，再点一下那一件、点 ✕、点音色名、按 Esc 才收起 */
 .browser { position: fixed; z-index: 25; top: 48px; left: 0; bottom: 0; width: 470px; max-width: 100%; display: flex; border-right: 1px solid var(--line-hi); background: var(--panel-2); box-shadow: 18px 0 40px color-mix(in srgb, var(--bg) 70%, transparent); } .embedded .browser { top: 40px; }
 .sb { display: grid; grid-template-columns: 148px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); min-height: 0; flex: 1; font-size: 13px; }
 .sb button { min-height: 0; border: 0; background: none; color: inherit; text-align: left; border-radius: 5px; font-weight: 400; }

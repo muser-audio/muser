@@ -2,11 +2,11 @@
 // 清单一次要来（/api/sounds），挑选都在这里做。shortcut: 每次重画整张清单，几千件以上再改成只画看得见的
 const Browser = (() => {
   const TEXT = {
-    en: { fav: "Favourites", library: "Library", places: "Places", all: "All", mine: "My instruments", beside: "This project", add: "Add folder…", drop: "stop looking in this folder", find: "Search", filter: "Filters", use: "Type", tags: "Character", owner: "Creator", name: "Name", clear: "clear", none: "Nothing here.", noFav: "Nothing here yet. Click the star next to a sound.", star: "favourite", count: (n) => `${n} sounds`,
+    en: { close: "Close", fav: "Favourites", library: "Library", places: "Places", all: "All", mine: "My instruments", beside: "This project", add: "Add folder…", drop: "stop looking in this folder", find: "Search", filter: "Filters", use: "Type", tags: "Character", owner: "Creator", name: "Name", clear: "clear", none: "Nothing here.", noFav: "Nothing here yet. Click the star next to a sound.", star: "favourite", count: (n) => `${n} sounds`,
       pathAsk: "The path of a sound library (a folder with instruments/ in it), or of one instrument (.yinse.json or its folder):", added: (p) => `Added: ${p}`,
       cat: { synth: "Synths", rack: "Racks", drum: "Drum machines", preset: "Presets", kit: "Drum kits", strike: "Struck", pluck: "Plucked", bow: "Bowed", blow: "Blown", voice: "Voices", slice: "Slices", builtin: "Built-in", held: "Held" },
       kind: { pad: "Pads", keys: "Keys", bass: "Basses", lead: "Leads", pluck: "Plucks", bell: "Bells", fx: "Effects", drums: "Drums", synth: "Synths", guitar: "Guitars", voice: "Voices", chinese: "Chinese", accordion: "Accordions", organ: "Organs", mallet: "Mallets", strings: "Strings", wind: "Winds", choir: "Choirs", brass: "Brass" }, tag: {} },
-    zh: { fav: "收藏", library: "音色库", places: "位置", all: "全部", mine: "我的", beside: "这个工程", add: "添加文件夹…", drop: "不再到这个文件夹里找", find: "搜索", filter: "筛选", use: "类型", tags: "特点", owner: "作者", name: "名称", clear: "清掉", none: "这里没有。", noFav: "还没有。点音色旁边的星就收进来。", star: "收藏", count: (n) => `${n} 件`,
+    zh: { close: "关闭", fav: "收藏", library: "音色库", places: "位置", all: "全部", mine: "我的", beside: "这个工程", add: "添加文件夹…", drop: "不再到这个文件夹里找", find: "搜索", filter: "筛选", use: "类型", tags: "特点", owner: "作者", name: "名称", clear: "清掉", none: "这里没有。", noFav: "还没有。点音色旁边的星就收进来。", star: "收藏", count: (n) => `${n} 件`,
       pathAsk: "一个音色库的文件夹（里面有 instruments/），或者一件乐器（.yinse.json 文件或它的文件夹）的路径：", added: (p) => `加进来了：${p}`,
       cat: { synth: "合成器", rack: "机架", drum: "鼓机", preset: "预设", kit: "鼓组", strike: "敲击", pluck: "弹拨", bow: "拉弦", blow: "吹管", voice: "人声", slice: "切片", builtin: "内置", held: "长音" },
       kind: { pad: "铺底", keys: "键盘", bass: "贝斯", lead: "主音", pluck: "拨弦", bell: "钟", fx: "音效", drums: "鼓", synth: "合成器", guitar: "吉他", voice: "人声", chinese: "民乐", accordion: "手风琴", organ: "风琴", mallet: "槌击", strings: "弦乐", wind: "管乐", choir: "合唱", brass: "铜管" },
@@ -66,7 +66,7 @@ const Browser = (() => {
   function paint() {
     if (!box.list) return;
     if (D.sounds.length && !D.sounds.some((i) => inPlace(i, S.place)) && !["fav", "mine"].includes(S.place)) S.place = D.sounds.some((i) => i.cat === "synth") ? "synth" : "all";
-    paintPlaces(); box.find.placeholder = T("find"); box.find.setAttribute("aria-label", T("find"));
+    paintPlaces(); box.close.title = T("close"); box.close.setAttribute("aria-label", T("close")); box.find.placeholder = T("find"); box.find.setAttribute("aria-label", T("find"));
     const here = D.sounds.filter((i) => inPlace(i, S.place) && found(i)); paintFilters(here);
     const by = (i) => (S.sort === "owner" ? i.owner + " " : "") + nameOf(i), order = new Intl.Collator(lang === "zh" ? "zh" : "en", { numeric: true });
     view = here.filter((i) => GROUPS.every((g) => fits(i, g))).map((i) => [by(i), i]).sort((a, b) => order.compare(a[0], b[0]) * (S.down ? -1 : 1)).map((x) => x[1]);
@@ -76,7 +76,7 @@ const Browser = (() => {
     const top = box.list.scrollTop;
     box.list.replaceChildren(...view.map((i) => {
       const star = D.favourites.includes(i.spec);
-      const row = el("div", { class: "sb-row" }, el("button", { type: "button", title: i.description || i.spec, onclick: () => O.open(i.spec, i) }, icon(i.cat), el("b", {}, nameOf(i)), el("small", {}, i.beside ? T("beside") : i.owner)),
+      const row = el("div", { class: "sb-row" }, el("button", { type: "button", title: i.description || i.spec, onclick: () => (i.spec === O.current() ? O.close() : O.open(i.spec, i)) }, icon(i.cat), el("b", {}, nameOf(i)), el("small", {}, i.beside ? T("beside") : i.owner)),
         el("button", { type: "button", class: "sb-star" + (star ? " on" : ""), "aria-pressed": String(star), "aria-label": `${T("star")}: ${nameOf(i)}`, title: T("star"), onclick: async () => { try { D.favourites = (await api("/api/favourite", { spec: i.spec, on: !star })).favourites; paint(); } catch (e) { say(e.message, "err"); } } }, star ? "★" : "☆"));
       row.dataset.spec = i.spec; return row;
     }), ...(view.length ? [] : [el("div", { class: "sb-empty" }, T(S.place === "fav" && !any ? "noFav" : "none"))]), ...(O.extra ? [O.extra()].filter(Boolean) : []));
@@ -94,11 +94,11 @@ const Browser = (() => {
     const d = await api("/api/sounds"); if (O.only) d.sounds = d.sounds.filter((i) => O.only.test(i.spec));
     D = d; paint();
   }
-  // o：open(写法, 那一件)、current() 现在开着的、only 只要哪些、actions 搜索底下放的按钮、extra() 清单末尾加的、follow(写法, 那一件) 上下键走到了
+  // o：open(写法, 那一件)、close() 收起（✕，或再点一下开着的那件）、current() 现在开着的、only 只要哪些、actions 搜索底下放的按钮、extra() 清单末尾加的、follow(写法, 那一件) 上下键走到了
   function mount(at, o) {
-    O = o; box = { places: el("nav", { class: "sb-places" }), find: el("input", { type: "text", id: "find", autocomplete: "off" }), filter: el("button", { type: "button", onclick: () => { S.filters = !S.filters; keep(); paint(); } }, icon("filter")), filters: el("div", { class: "sb-filters" }), head: el("div", { class: "sb-head" }), list: el("div", { class: "sb-list", id: "list" }), about: el("div", { class: "sb-about" }) };
+    O = o; box = { places: el("nav", { class: "sb-places" }), find: el("input", { type: "text", id: "find", autocomplete: "off" }), close: el("button", { type: "button", class: "sb-close", onclick: () => O.close() }, "✕"), filter: el("button", { type: "button", onclick: () => { S.filters = !S.filters; keep(); paint(); } }, icon("filter")), filters: el("div", { class: "sb-filters" }), head: el("div", { class: "sb-head" }), list: el("div", { class: "sb-list", id: "list" }), about: el("div", { class: "sb-about" }) };
     at.classList.add("sb");
-    at.replaceChildren(box.places, el("div", { class: "sb-main" }, el("div", { class: "sb-top" }, el("label", {}, icon("find"), box.find), box.filter), o.actions || null, box.filters, box.head, box.list, box.about));
+    at.replaceChildren(box.places, el("div", { class: "sb-main" }, el("div", { class: "sb-top" }, el("label", {}, icon("find"), box.find), box.filter, box.close), o.actions || null, box.filters, box.head, box.list, box.about));
     let wait = null; box.find.oninput = () => { clearTimeout(wait); wait = setTimeout(() => { q = box.find.value.trim().toLowerCase(); paint(); box.list.scrollTop = 0; }, 120); };
     // 上下键：从搜索框走进清单，在清单里走
     at.addEventListener("keydown", (e) => {

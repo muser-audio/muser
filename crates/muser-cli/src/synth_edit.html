@@ -238,12 +238,11 @@ function touched(redraw = true) { if (ro()) return; dirty = true; paintHead(); i
 // —— 左边的清单 ——
 let browserOpen = false;
 const makers = [["newOne", () => makeOwn(null, "synth")], ["newRack", () => makeOwn(null, "rack")], ["newDrum", () => makeOwn(null, "drum")], ["explore", () => openExplore()]].map(([k, go]) => [k, el("button", { type: "button", onclick: go })]);
-Browser.mount($("browser"), { open: (spec) => openOne(spec), current: () => cur && cur.spec, only: /^yinse:(synth|rack|drum)\//, actions: el("div", { class: "sb-actions" }, makers.map((m) => m[1])) });
+Browser.mount($("browser"), { open: (spec) => openOne(spec), close: () => showBrowser(false), current: () => cur && cur.spec, only: /^yinse:(synth|rack|drum)\//, actions: el("div", { class: "sb-actions" }, makers.map((m) => m[1])) });
 function showBrowser(open) {
   browserOpen = open; $("browser").hidden = !open;
   const b = $("patchName"); if (b) b.setAttribute("aria-expanded", String(open)); if (open) { Browser.mark(); Browser.focus(); }
 }
-document.addEventListener("pointerdown", (e) => { if (browserOpen && cur && !e.target.closest(".browser, #patchbar, #drawer")) showBrowser(false); });
 document.addEventListener("keydown", (e) => { if (e.key !== "Escape") return; if (browserOpen && cur) showBrowser(false); else if (drawer) openDrawer(null); });
 function displayName(spec, zh) {
   if (lang === "zh" && zh) return zh;
@@ -256,7 +255,7 @@ async function openOne(spec, force) {
   try { cur = await api("/api/open?spec=" + encodeURIComponent(spec)); } catch (e) { say(e.message, "err"); return; }
   P = null; R = cur.rack || null; D = cur.drum || null; if (cur.stack) { cur.stack.forEach((l) => { if (!l.patch.effects) l.patch.effects = []; }); cur.common = cur.common || []; cur.aux = cur.aux || []; setLayer(0); } dirty = false; report = ""; lfoTab = 0; envTab = "amp"; drawer = null; pick1 = null; selCable = -1;
   const [lo, hi] = cur.range || (P && P.range) || [36, 84]; root = Math.round((lo + hi) / 2); metadataOpen = false;
-  say(""); showBrowser(false); paintEditor(); Browser.mark();
+  say(""); paintEditor(); Browser.mark();
   // 键盘演奏默认开着（只占不带 Ctrl / Cmd 的字母键，在输入框里打字不算）：头一回打开音色的时候接上
   if (kbOn && !kbStarted) { kbStarted = true; kbStart(); } else bankSoon(true);
 }

@@ -157,13 +157,12 @@ let selPiece = "", cur = null, params = {}, layerGain = [], layerSend = [], dirt
 
 // —— 左边：音色浏览器（synth_browser.js） ——
 // 这台机器上还没有合成器的音色：清单末尾给一个装官方那一批的按钮
-Browser.mount($("browser"), { open: (spec, i) => { showBrowser(false); openOne(spec, i); }, current: () => cur && cur.spec, follow: openOne,
+Browser.mount($("browser"), { open: openOne, close: () => showBrowser(false), current: () => cur && cur.spec, follow: openOne,
   extra: () => (Browser.sounds().some((i) => i.cat === "synth") ? null : el("div", { class: "sb-empty" }, el("div", {}, t("starterHint")), el("button", { type: "button", class: "primary", id: "starter", onclick: installStarter }, t("starter")))) });
 const shown = (i) => Browser.nameOf(i);
 let browsing = false;
 function showBrowser(open) { browsing = open; $("browser").hidden = !open; $("nameBox").setAttribute("aria-expanded", String(open)); if (open) { Browser.mark(); Browser.focus(); } }
 $("nameBox").onclick = () => showBrowser(!browsing);
-document.addEventListener("pointerdown", (e) => { if (browsing && !e.target.closest(".browser, header, footer")) showBrowser(false); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && browsing) showBrowser(false); });
 async function installStarter() {
   const b = $("starter"); if (b) { b.disabled = true; b.textContent = t("starterBusy"); } say(t("starterBusy"));
