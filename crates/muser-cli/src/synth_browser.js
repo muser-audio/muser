@@ -2,14 +2,14 @@
 // 清单一次要来（/api/sounds），挑选都在这里做。shortcut: 每次重画整张清单，几千件以上再改成只画看得见的
 const Browser = (() => {
   const TEXT = {
-    en: { fav: "Favourites", library: "Library", places: "Places", all: "All", mine: "My instruments", beside: "This project", add: "Add folder…", drop: "stop looking in this folder", find: "Search", filter: "Filters", close: "Close", use: "Use", tags: "Character", owner: "Creator", name: "Name", clear: "clear", none: "Nothing here.", noFav: "Nothing here yet. Click the star next to a sound.", star: "favourite", count: (n) => `${n} sounds`,
+    en: { fav: "Favourites", library: "Library", places: "Places", all: "All", mine: "My instruments", beside: "This project", add: "Add folder…", drop: "stop looking in this folder", find: "Search", filter: "Filters", close: "Close", use: "Type", tags: "Character", owner: "Creator", name: "Name", clear: "clear", none: "Nothing here.", noFav: "Nothing here yet. Click the star next to a sound.", star: "favourite", count: (n) => `${n} sounds`,
       pathAsk: "The path of a sound library (a folder with instruments/ in it), or of one instrument (.yinse.json or its folder):", added: (p) => `Added: ${p}`,
       cat: { synth: "Synths", rack: "Racks", drum: "Drum machines", preset: "Presets", kit: "Drum kits", strike: "Struck", pluck: "Plucked", bow: "Bowed", blow: "Blown", voice: "Voices", slice: "Slices", builtin: "Built-in", held: "Held" },
-      kind: { pad: "Pads", keys: "Keys", bass: "Basses", lead: "Leads", pluck: "Plucks", bell: "Bells", fx: "Effects" }, tag: {} },
-    zh: { fav: "收藏", library: "音色库", places: "位置", all: "全部", mine: "我的", beside: "这个工程", add: "添加文件夹…", drop: "不再到这个文件夹里找", find: "搜索", filter: "筛选", close: "收起", use: "用途", tags: "特点", owner: "作者", name: "名称", clear: "清掉", none: "这里没有。", noFav: "还没有。点音色旁边的星就收进来。", star: "收藏", count: (n) => `${n} 件`,
+      kind: { pad: "Pads", keys: "Keys", bass: "Basses", lead: "Leads", pluck: "Plucks", bell: "Bells", fx: "Effects", drums: "Drums", synth: "Synths", guitar: "Guitars", voice: "Voices", chinese: "Chinese", accordion: "Accordions", organ: "Organs", mallet: "Mallets", strings: "Strings", wind: "Winds", choir: "Choirs", brass: "Brass" }, tag: {} },
+    zh: { fav: "收藏", library: "音色库", places: "位置", all: "全部", mine: "我的", beside: "这个工程", add: "添加文件夹…", drop: "不再到这个文件夹里找", find: "搜索", filter: "筛选", close: "收起", use: "类型", tags: "特点", owner: "作者", name: "名称", clear: "清掉", none: "这里没有。", noFav: "还没有。点音色旁边的星就收进来。", star: "收藏", count: (n) => `${n} 件`,
       pathAsk: "一个音色库的文件夹（里面有 instruments/），或者一件乐器（.yinse.json 文件或它的文件夹）的路径：", added: (p) => `加进来了：${p}`,
       cat: { synth: "合成器", rack: "机架", drum: "鼓机", preset: "预设", kit: "鼓组", strike: "敲击", pluck: "弹拨", bow: "拉弦", blow: "吹管", voice: "人声", slice: "切片", builtin: "内置", held: "长音" },
-      kind: { pad: "铺底", keys: "键盘", bass: "贝斯", lead: "主音", pluck: "拨弦", bell: "钟", fx: "音效" },
+      kind: { pad: "铺底", keys: "键盘", bass: "贝斯", lead: "主音", pluck: "拨弦", bell: "钟", fx: "音效", drums: "鼓", synth: "合成器", guitar: "吉他", voice: "人声", chinese: "民乐", accordion: "手风琴", organ: "风琴", mallet: "槌击", strings: "弦乐", wind: "管乐", choir: "合唱", brass: "铜管" },
       tag: { "in tune": "音高清楚", "bell-like": "像钟", unpitched: "没有音高", harsh: "刺", bright: "亮", warm: "暖", dark: "暗", restless: "躁动", moving: "在动", steady: "平稳", wide: "宽", narrow: "窄", soft: "慢慢起", punchy: "起得快", plucked: "会落下去", held: "能一直响" } },
   };
   const ICON = {
@@ -30,7 +30,7 @@ const Browser = (() => {
 
   const inPlace = (i, p) => p === "all" || (p === "fav" ? D.favourites.includes(i.spec) : p === "mine" ? i.mine : p === "beside" ? i.beside : p.startsWith("dir:") ? i.from === p.slice(4) : i.cat === p);
   const has = (i, g, v) => (g === "use" ? i.kind === v : g === "tags" ? i.tags.includes(v) : i.owner === v);
-  // 同一组里：用途、作者挑几个就是"或"，特点挑几个要都占
+  // 同一组里：类型、作者挑几个就是"或"，特点挑几个要都占
   const fits = (i, g) => !S.on[g].length || (g === "tags" ? S.on[g].every((v) => has(i, g, v)) : S.on[g].some((v) => has(i, g, v)));
   const found = (i) => q.split(/\s+/).every((w) => `${i.spec} ${nameOf(i)} ${i.zh} ${i.owner} ${i.description} ${i.kind && word("kind", i.kind)} ${i.tags.map((x) => `${x} ${word("tag", x)}`).join(" ")}`.toLowerCase().includes(w));
 
@@ -54,7 +54,7 @@ const Browser = (() => {
     box.filters.replaceChildren(...GROUPS.map((g) => {
       // 每个词后面的数：别的组照旧，再点上它会剩几件
       const base = here.filter((i) => GROUPS.every((x) => (x === g && g !== "tags") || fits(i, x)));
-      const all = g === "use" ? D.kinds : g === "tags" ? D.tags : [...new Set(here.map((i) => i.owner))].filter(Boolean).sort();
+      const all = g === "use" ? [...new Set([...D.kinds, ...here.map((i) => i.kind)])].filter(Boolean) : g === "tags" ? D.tags : [...new Set(here.map((i) => i.owner))].filter(Boolean).sort();
       const chips = all.map((v) => [v, base.filter((i) => has(i, g, v)).length]).filter(([v, n]) => n || S.on[g].includes(v));
       if (!chips.length || (g === "owner" && all.length < 2)) return null;
       const shut = S.shut.includes(g);

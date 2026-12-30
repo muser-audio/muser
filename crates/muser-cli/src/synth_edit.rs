@@ -447,7 +447,7 @@ fn sounds(state: &State) -> Value {
         }
     }
     for i in muser_engine::instrument::catalog() {
-        all.push(json!({ "spec": i.name, "name": i.name, "owner": i.family, "cat": "builtin", "zh": "", "description": i.description, "kind": "", "tags": [], "mine": false, "beside": false }));
+        all.push(json!({ "spec": i.name, "name": i.name, "owner": "muser", "cat": "builtin", "zh": "", "description": i.description, "kind": i.family.trim_start_matches("poly/"), "tags": [], "mine": false, "beside": false }));
     }
     json!({ "sounds": all, "kinds": ys::KINDS, "tags": muser_engine::synth_explore::WANTS, "favourites": muser_engine::profile::favourites(),
         "added": added.iter().map(|p| p.display().to_string()).collect::<Vec<_>>() })
