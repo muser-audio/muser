@@ -102,13 +102,14 @@
   #kb .b { position: absolute; top: 0; height: 62%; border-radius: 0 0 4px 4px; background: linear-gradient(#34383c, #101214); z-index: 1; }
   #kb .w.typed { box-shadow: inset 0 4px 0 var(--accent-2); } #kb .b.typed { box-shadow: inset 0 4px 0 var(--accent-2); }
   #kb .on { background: var(--accent) !important; } #kb .w span { position: absolute; bottom: 3px; left: 2px; font: 9px var(--mono); color: #666; }
+  main.alone { grid-template-columns: minmax(0, 1fr); }
   @media (max-width: 760px) { main { grid-template-columns: 1fr; } aside { max-height: 38vh; border-right: 0; border-bottom: 1px solid var(--line); } }
 </style>
 <link rel="stylesheet" href="/synth-browser.css">
 </head>
 <body>
 <header>
-  <div class="brand"><img id="brandMark" alt="" width="32" height="32"><b>MUSER</b><i>·</i><span id="sub">INSTRUMENT</span></div>
+  <div style="display:flex;align-items:center;gap:14px"><button id="browse" type="button"></button><div class="brand"><img id="brandMark" alt="" width="32" height="32"><b>MUSER</b><i>·</i><span id="sub">INSTRUMENT</span></div></div>
   <div class="namebox"><span style="width:84px;flex:none"></span><button id="prev" class="small" title="previous">◀</button><div class="name"><b id="name">—</b><span id="spec"></span></div><button id="next" class="small" title="next">▶</button><div id="viz" title="level"><canvas id="vizc" width="168" height="44"></canvas></div></div>
   <div class="tools"><span id="msg"></span><button id="del" class="small" hidden></button><button id="reset" hidden></button><button id="save" class="primary" hidden></button><button id="advanced" hidden></button><button id="language" class="small"></button></div>
 </header>
@@ -161,6 +162,10 @@ let selPiece = "", cur = null, params = {}, layerGain = [], layerSend = [], dirt
 Browser.mount($("browser"), { open: openOne, current: () => cur && cur.spec, follow: true, brief: true,
   extra: () => (Browser.sounds().some((i) => i.cat === "synth") ? null : el("div", { class: "sb-empty" }, el("div", {}, t("starterHint")), el("button", { type: "button", class: "primary", id: "starter", onclick: installStarter }, t("starter")))) });
 const shown = (i) => Browser.nameOf(i);
+// 收起、打开：收起以后面板占满，下回打开还是这样
+let browsing = true; try { browsing = localStorage.getItem("muser-browser-open") !== "no"; } catch (_) {}
+function showBrowser() { $("browser").hidden = !browsing; document.querySelector("main").classList.toggle("alone", !browsing); Browser.toggle($("browse"), browsing); if (browsing) Browser.mark(); }
+$("browse").onclick = () => { browsing = !browsing; try { localStorage.setItem("muser-browser-open", browsing ? "yes" : "no"); } catch (_) {} showBrowser(); };
 async function installStarter() {
   const b = $("starter"); if (b) { b.disabled = true; b.textContent = t("starterBusy"); } say(t("starterBusy"));
   try { const r = await api("/api/starter", {}); await Browser.load(); Browser.go("synth"); say(t("starterDone", r.installed) + (r.failed.length ? " " + r.failed[0] : ""), r.failed.length ? "err" : "ok"); if (!cur && Browser.first()) openOne(Browser.first().spec, Browser.first()); }
@@ -409,7 +414,7 @@ function paintHead() {
 function paintAll() {
   document.documentElement.lang = lang; $("sub").textContent = t("sub"); $("advanced").textContent = t("advanced");
   $("language").textContent = lang === "zh" ? "EN" : "中"; $("language").title = lang === "zh" ? "English" : "中文"; $("phrase").textContent = t("phrase"); paintHold(); $("bendLab").textContent = t("bend"); $("modLab").textContent = t("mod"); $("velLab").textContent = t("vel"); $("kbHint").textContent = t("kbHint");
-  paintHead(); paintPanel(); Browser.paint(); paintKb();
+  paintHead(); paintPanel(); Browser.paint(); showBrowser(); paintKb();
 }
 $("language").onclick = () => { lang = lang === "zh" ? "en" : "zh"; try { localStorage.setItem("muser-synth-language", lang); } catch (_) {} paintAll(); };
 

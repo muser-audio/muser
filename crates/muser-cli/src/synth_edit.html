@@ -239,9 +239,10 @@ function touched(redraw = true) { if (ro()) return; dirty = true; paintHead(); i
 let browserOpen = false;
 const makers = [["newOne", () => makeOwn(null, "synth")], ["newRack", () => makeOwn(null, "rack")], ["newDrum", () => makeOwn(null, "drum")], ["explore", () => openExplore()]].map(([k, go]) => [k, el("button", { type: "button", onclick: go })]);
 Browser.mount($("browser"), { open: (spec) => openOne(spec), current: () => cur && cur.spec, only: /^yinse:(synth|rack|drum)\//, actions: el("div", { class: "sb-actions" }, makers.map((m) => m[1])), close: () => showBrowser(false) });
+const browseButton = () => Browser.toggle(el("button", { id: "browse", type: "button", onclick: () => showBrowser(!browserOpen) }), browserOpen);
 function showBrowser(open) {
   browserOpen = open; $("browser").hidden = !open;
-  const b = $("patchName"); if (b) b.setAttribute("aria-expanded", String(open)); if (open) { Browser.mark(); Browser.focus(); }
+  const b = $("patchName"); if (b) b.setAttribute("aria-expanded", String(open)); if ($("browse")) Browser.toggle($("browse"), open); if (open) { Browser.mark(); Browser.focus(); }
 }
 document.addEventListener("pointerdown", (e) => { if (browserOpen && cur && !e.target.closest(".browser, #patchbar, #drawer")) showBrowser(false); });
 document.addEventListener("keydown", (e) => { if (e.key !== "Escape") return; if (browserOpen && cur) showBrowser(false); else if (drawer) openDrawer(null); });
@@ -1725,12 +1726,12 @@ function instrumentHead(editable) {
       el("code", {}, cur.spec), el("span", {class:"muted"}, cur.summary), cur.base ? el("span", {class:"muted"}, `${t("based")} ${cur.base}`) : null));
   meta.ontoggle = () => { if (meta.isConnected) metadataOpen = meta.open; };
   const step = (d) => el("button", { class: "quiet", "aria-label": t(d < 0 ? "prev" : "next"), title: t(d < 0 ? "prev" : "next"), onclick: () => { const n = Browser.next(d); if (n) openOne(n.spec); } }, d < 0 ? "‹" : "›");
-  return [el("div", { class: "patch-picker" }, step(-1), el("button", { id: "patchName", title: cur.description || cur.spec, "aria-expanded": String(browserOpen), "aria-controls": "browser", onclick: () => showBrowser(!browserOpen) }, el("span", { class: "kind-mark km-" + kind, "aria-hidden": "true" }), el("strong", {}, displayName(cur.spec, cur.zh)), " ▾"), step(1)),
+  return [browseButton(), el("div", { class: "patch-picker" }, step(-1), el("button", { id: "patchName", title: cur.description || cur.spec, "aria-expanded": String(browserOpen), "aria-controls": "browser", onclick: () => showBrowser(!browserOpen) }, el("span", { class: "kind-mark km-" + kind, "aria-hidden": "true" }), el("strong", {}, displayName(cur.spec, cur.zh)), " ▾"), step(1)),
     editable ? el("button", {class:"primary",id:"saveBtn",onclick:save},t("save")) : null, el("button", {class:editable ? "" : "primary",title:editable ? t("own") : t("readonly"),onclick:()=>makeOwn(cur.spec)},t("own")), meta];
 }
 function paintEditor() {
   const box = $("editor");
-  if (!cur) { $("patchbar").replaceChildren(el("button", { onclick: () => showBrowser(!browserOpen) }, `${t("browser")} ▾`)); box.replaceChildren(el("div", { class: "card muted", id: "empty" }, t("empty"))); return; }
+  if (!cur) { $("patchbar").replaceChildren(browseButton(), el("button", { onclick: () => showBrowser(!browserOpen) }, `${t("browser")} ▾`)); box.replaceChildren(el("div", { class: "card muted", id: "empty" }, t("empty"))); return; }
   box.className = (ro() ? "ro " : "") + (cur.stack ? "synth" : ""); rots = []; lives = [];
   $("patchbar").replaceChildren(...instrumentHead(cur.editable).filter(Boolean));
   const kids = isDrum() ? [drumView()] : isRack() ? [playCard(), rackView()] : synthPage();

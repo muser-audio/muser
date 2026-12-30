@@ -5,6 +5,9 @@
 .sb :focus-visible { outline-offset: -2px; }
 .sb svg { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
 .sb h3 { margin: 12px 8px 4px; font-size: 11px; font-weight: 600; color: var(--faint); }
+button.sb-toggle, button.sb-toggle:hover:not(:disabled) { flex: none; display: grid; place-items: center; width: 32px; min-height: 30px; padding: 0; color: var(--dim); background: var(--button); border: 1px solid var(--line-hi); border-radius: 6px; }
+button.sb-toggle:hover:not(:disabled) { color: var(--text); } button.sb-toggle.on, button.sb-toggle.on:hover:not(:disabled) { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 55%, var(--line-hi)); }
+.sb-toggle svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
 .sb-places > button:first-child { margin-top: 10px; }
 .sb-places { overflow-y: auto; scrollbar-width: thin; padding: 0 6px 10px; border-right: 1px solid var(--line); background: var(--bg); }
 .sb-places button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 4px 8px; color: var(--dim); }
