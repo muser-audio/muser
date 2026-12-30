@@ -560,57 +560,87 @@ impl Pedal for Spring {
     }
 }
 
-/// 移调：老式和声器的做法——一条延迟线上两个读头，读得比写得快（或慢），音就高（或低）；读头走到头就跳回去，
-/// 两个读头错开半圈、各自在跳的那一刻音量是零，交叠着加起来。
+/// 移调：一条延迟线，读头读得比写得快（或慢），音就高（或低）；读头快撞上写头（或落得太远）就跳一下，接着读。
 ///
-/// 两个读头读的是隔了半个行程的声音：隔的正好是周期的整数倍时两边同相，加起来和原来一样；不是的话时而相加时而相消，
-/// 听着是一层抖（量过：440 Hz 升八度，主峰旁边 17 dB 就有别的峰，音高也偏十几音分）。所以跟着听音高，
-/// 把行程取成最接近 `grain_ms` 的"周期的偶数倍"。单音干净；和弦认不出一个周期，照 `grain_ms` 走，会有一点抖。
+/// 跳到哪：拿正在读的这一小段去比，跳到波形最像的地方，两边交叠几毫秒——对得上就听不出接口。一样像的里面取最近的：
+/// 单音跳一两个周期就够，辅音不会听到两遍；和弦要远一点才对得上，最远 `grain_ms`。
+/// （原来是两个读头一直叠着放：音高一动两边就对不齐，时而相消，人声听着一断一断的。）
 pub struct PitchShift {
     semitones: f64,
     cents: f64,
     grain_ms: f64,
     mix: f64,
     sr: f64,
+    /// 各声道，最后一条是单声道的和（找接口用）
     lines: Vec<Vec<f32>>,
     at: usize,
-    phase: f64,
-    /// 听音高用的：最近的声音（单声道，四分之一采样率）
-    ring: Vec<f32>,
-    ring_at: usize,
-    hold: [f32; 4],
-    count: usize,
-    /// 读头的行程（采样），慢慢跟到要去的值
-    grain: f64,
-    want: f64,
+    /// 读头离写头多远（采样）；正在退场的那个读头离多远、还剩多少（1 → 0，每个采样减多少）
+    far: f64,
+    old: f64,
+    left: f64,
+    step: f64,
+    /// 落得比这远了就试着往前跳（跳得短的接得上就不用等落到最远）
+    try_at: f64,
+    /// 上一个采样
+    before: f32,
 }
+
+/// 最近跳多远（秒）；比波形时比多长（秒）；交叠最长多久（秒）。
+const LEAST_JUMP: f64 = 0.008;
+const COMPARE: f64 = 0.012;
+const SPLICE: f64 = 0.005;
+/// 比波形之前把高处提起来多少：照原样比，低的那一层说了算，接口上高处会对不齐。
+const EMPH: f32 = 0.8;
+/// 往前跳要有多像才跳（1 是一样）；落得越远要求越松：辅音没有像的地方，等到最远才跳就听到一个坑。
+const ALIKE: f64 = 0.9;
+const RELAX: f64 = 1.5;
 
 impl PitchShift {
     pub fn new(semitones: f64, cents: f64, grain_ms: f64, mix: f64) -> Self {
-        Self {
-            semitones,
-            cents,
-            grain_ms,
-            mix,
-            sr: 48_000.0,
-            lines: Vec::new(),
-            at: 0,
-            phase: 0.0,
-            ring: Vec::new(),
-            ring_at: 0,
-            hold: [0.0; 4],
-            count: 0,
-            grain: 0.0,
-            want: 0.0,
-        }
+        Self { semitones, cents, grain_ms, mix, sr: 48_000.0, lines: Vec::new(), at: 0, far: 0.0, old: 0.0, left: 0.0, step: 0.0, try_at: 0.0, before: 0.0 }
+    }
+
+    /// 从离写头 `far` 的地方往回（`back`）或往前跳：跳多远接得上、有多像。`most`：最远跳多少采样。
+    fn jump(&self, back: bool, most: f64) -> (f64, f64) {
+        let line = self.lines.last().expect("prepared");
+        let n = line.len();
+        let read = |d: usize| line[(self.at + n - d.min(n - 1)) % n];
+        let here = self.far.round() as usize;
+        let len = (COMPARE * self.sr) as usize;
+        // `d`：另一处离写头多远；隔 `skip` 个采样比一个
+        let like = |d: usize, skip: usize| {
+            let (mut ab, mut aa, mut bb) = (0f32, 1e-9f32, 1e-9f32);
+            for k in (0..len).step_by(skip) {
+                let (a, b) = (read(here + k), read(d + k));
+                (ab, aa, bb) = (ab + a * b, aa + a * a, bb + b * b);
+            }
+            f64::from(ab / (aa * bb).sqrt())
+        };
+        let to = |jump: usize| if back { here + jump } else { here.saturating_sub(jump) };
+        let (least, most) = ((LEAST_JUMP * self.sr) as usize, most as usize);
+        // 先粗找（隔两个采样一个），再在最好的那里细找
+        let rough: Vec<f64> = (least..=most.max(least + 8)).step_by(2).map(|j| like(to(j), 4)).collect();
+        let top = rough.iter().copied().fold(f64::MIN, f64::max);
+        // 要真的是个峰：找的范围还不到一个周期的时候，最像的在边上，接上去会差一截
+        let peak = |k: &usize| rough[*k] > top - 0.03 && rough[*k] >= rough[*k - 1] && rough[*k] >= rough[*k + 1];
+        let Some(k) = (1..rough.len() - 1).find(peak) else {
+            let k = rough.iter().position(|r| *r >= top).unwrap_or(0);
+            return ((k * 2 + least) as f64, -1.0);
+        };
+        let near = k * 2 + least;
+        let fine: Vec<f64> = (0..7).map(|i| like(to((near + i).saturating_sub(3)), 1)).collect();
+        let k = (1..6).max_by(|a, b| fine[*a].total_cmp(&fine[*b])).unwrap_or(3);
+        let (a, b, c) = (fine[k - 1], fine[k], fine[k + 1]);
+        let bend = a - 2.0 * b + c;
+        let part = if bend < -1e-9 { (0.5 * (a - c) / bend).clamp(-0.5, 0.5) } else { 0.0 };
+        ((near + k) as f64 - 3.0 + part, b)
     }
 }
 
 impl Processor<f32> for PitchShift {
     fn prepare(&mut self, spec: &ProcessSpec) {
         self.sr = spec.sample_rate;
-        self.lines = vec![vec![0.0; (0.3 * self.sr) as usize]; spec.num_channels.max(1)];
-        self.ring = vec![0.0; (0.043 * self.sr / 4.0) as usize];
+        self.lines = vec![vec![0.0; (0.3 * self.sr) as usize]; spec.num_channels.max(1) + 1];
         self.reset();
     }
 
@@ -620,50 +650,50 @@ impl Processor<f32> for PitchShift {
             return;
         }
         let ratio = 2f64.powf(self.semitones / 12.0 + self.cents / 1200.0);
-        let asked = (self.grain_ms / 1000.0 * self.sr).clamp(64.0, (n - 8) as f64);
-        if self.grain <= 0.0 {
-            (self.grain, self.want) = (asked, asked);
-        }
+        let drift = 1.0 - ratio;
+        let most = self.grain_ms / 1000.0 * self.sr;
+        // 交叠：不能长过跳一次管的时间
+        let splice = (SPLICE * self.sr).min(LEAST_JUMP * self.sr / drift.abs().max(1e-9));
+        // 读头最近到这：交叠的时候它还要往前赶
+        let near = 6.0 + splice * (ratio - 1.0).max(0.0);
         let mix = self.mix as f32;
-        // 没在移（不到 5 音分）的时候出原来的声音：读头停着不动时出来的是晚了几十毫秒的声音，两个读头叠着还有梳状的染色
-        //（量过：0 半音、全湿，噪声的频响起伏 4 dB）。whammy 平时停在 0，踩下去才移。
+        // 没在移（不到 5 音分）的时候出原来的声音。whammy 平时停在 0，踩下去才移。
         let amount = ((self.semitones + self.cents / 100.0).abs() / 0.05).min(1.0) as f32;
-        let channels = buffer.num_channels().min(self.lines.len());
-        let hop = (0.01 * self.sr) as usize;
-        let follow = 1.0 - (-1.0 / (0.03 * self.sr)).exp();
+        let channels = buffer.num_channels().min(self.lines.len() - 1);
         for i in 0..buffer.num_frames() {
-            // 听音高（每 10 ms）：行程取成周期的偶数倍
-            let mono: f32 = (0..channels).map(|c| buffer.channel(c)[i]).sum::<f32>() / channels.max(1) as f32;
-            self.hold[self.count % 4] = mono;
-            self.count += 1;
-            if self.count.is_multiple_of(4) && !self.ring.is_empty() {
-                self.ring[self.ring_at] = self.hold.iter().sum::<f32>() / 4.0;
-                self.ring_at = (self.ring_at + 1) % self.ring.len();
-            }
-            if self.count.is_multiple_of(hop) {
-                self.want = match pitch_of(&self.ring, self.ring_at, self.sr / 4.0) {
-                    Some(hz) => {
-                        let two = 2.0 * self.sr / hz;
-                        ((asked / two).round().max(1.0) * two).min((n - 8) as f64)
-                    }
-                    None => asked,
-                };
-            }
-            self.grain += follow * (self.want - self.grain);
-            let grain = self.grain;
-            // 读头离写头多远：每个采样变 (1 - 比率) 个采样
-            self.phase = (self.phase + (1.0 - ratio) / grain).rem_euclid(1.0);
+            let mut sum = 0.0;
             for c in 0..channels {
-                let x = buffer.channel(c)[i];
-                self.lines[c][self.at] = x;
-                let mut wet = 0.0;
-                for head in [self.phase, (self.phase + 0.5).fract()] {
-                    let d = 2.0 + head * grain;
-                    let (whole, frac) = (d as usize, (d - d.floor()) as f32);
-                    let k = (self.at + n - whole) % n;
-                    let v = self.lines[c][k] * (1.0 - frac) + self.lines[c][(k + n - 1) % n] * frac;
-                    wet += v * (0.5 - 0.5 * (std::f64::consts::TAU * head).cos()) as f32;
+                self.lines[c][self.at] = buffer.channel(c)[i];
+                sum += buffer.channel(c)[i];
+            }
+            self.lines.last_mut().expect("prepared")[self.at] = sum - EMPH * self.before;
+            self.before = sum;
+            self.far = (self.far + drift).max(4.0);
+            self.old = (self.old + drift).max(4.0);
+            self.left = (self.left - self.step).max(0.0);
+            let far = self.far - near;
+            if self.left <= 0.0 && ((drift < 0.0 && far < 0.0) || (drift > 0.0 && far > self.try_at.max(LEAST_JUMP * self.sr + 8.0))) {
+                let back = drift < 0.0;
+                let (jump, alike) = self.jump(back, if back { most } else { far.min(most) });
+                if back || alike > ALIKE - RELAX * far / most || far >= most {
+                    (self.old, self.left, self.step, self.try_at) = (self.far, 1.0, 1.0 / splice, 0.0);
+                    self.far = (self.far + if back { jump } else { -jump }).max(4.0);
+                } else {
+                    self.try_at = far + 0.003 * self.sr;
                 }
+            }
+            let fade = (0.5 - 0.5 * (std::f64::consts::PI * self.left).cos()) as f32;
+            for c in 0..channels {
+                let read = |far: f64| {
+                    let whole = far.ceil();
+                    let first = (self.at + n - whole as usize - 3) % n;
+                    lanczos(whole - far).iter().enumerate().map(|(k, w)| w * self.lines[c][(first + k) % n]).sum::<f32>()
+                };
+                let mut wet = read(self.far);
+                if fade > 0.0 {
+                    wet = wet * (1.0 - fade) + read(self.old) * fade;
+                }
+                let x = buffer.channel(c)[i];
                 buffer.channel_mut(c)[i] = x * (1.0 - mix * amount) + wet * mix * amount;
             }
             self.at = (self.at + 1) % n;
@@ -672,9 +702,21 @@ impl Processor<f32> for PitchShift {
 
     fn reset(&mut self) {
         self.lines.iter_mut().for_each(|l| l.fill(0.0));
-        self.ring.fill(0.0);
-        (self.at, self.phase, self.ring_at, self.count, self.grain, self.want) = (0, 0.0, 0, 0, 0.0, 0.0);
+        (self.at, self.far, self.old, self.left, self.step, self.try_at, self.before) = (0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
     }
+}
+
+/// 小数位置上取一个值：前后各四个采样（从整数位置往前三个数起）的权重。线性插值会把高频磨掉。
+pub(crate) fn lanczos(frac: f64) -> [f32; 8] {
+    use std::f64::consts::PI;
+    std::array::from_fn(|i| {
+        let x = i as f64 - 3.0 - frac;
+        if x.abs() < 1e-9 {
+            1.0
+        } else {
+            ((PI * x).sin() * (PI * x / 4.0).sin() * 4.0 / (PI * PI * x * x)) as f32
+        }
+    })
 }
 
 impl Pedal for PitchShift {
@@ -1179,6 +1221,41 @@ mod tests {
             assert!(at(tail, hz) > 0.2, "{st} semitones: {:.3} at {hz} Hz", at(tail, hz));
             assert!(at(tail, 220.0) < 0.02, "{st} semitones: the original is still there ({:.3})", at(tail, 220.0));
         }
+    }
+
+    /// 移调：低音（周期比最短的跳还长）、和弦、一直在滑的音也接得上，没有一个个的坑。
+    #[test]
+    fn pitch_shift_has_no_holes() {
+        let mix = |hz: &[f64], slide: f64| -> Vec<f32> {
+            let mut p = vec![0f64; hz.len()];
+            (0..96_000)
+                .map(|i| {
+                    let bend = 2f64.powf(slide * (std::f64::consts::TAU * 3.0 * i as f64 / 48_000.0).sin() / 12.0);
+                    hz.iter()
+                        .zip(&mut p)
+                        .map(|(f, p)| {
+                            *p += f * bend / 48_000.0;
+                            (1..6).map(|h| (std::f64::consts::TAU * *p * f64::from(h)).sin() / f64::from(h)).sum::<f64>()
+                        })
+                        .sum::<f64>() as f32
+                        * 0.1
+                })
+                .collect()
+        };
+        for (what, x) in [("bass", mix(&[41.2], 0.0)), ("voice", mix(&[220.0], 1.0)), ("fifth", mix(&[110.0, 165.0], 0.0))] {
+            for st in [-12.0, -5.0, 7.0] {
+                let out = run(&mut PitchShift::new(st, 0.0, 60.0, 1.0), &x);
+                // 每 50 毫秒的响度
+                let levels: Vec<f64> =
+                    out[0][24_000..].chunks(2400).map(|c| 10.0 * (c.iter().map(|v| f64::from(*v).powi(2)).sum::<f64>() / 2400.0).log10()).collect();
+                let mean = levels.iter().sum::<f64>() / levels.len() as f64;
+                let low = levels.iter().copied().fold(f64::MAX, f64::min);
+                assert!(mean - low < 2.5, "{what} {st}: {low:.1} against {mean:.1}");
+            }
+        }
+        // 贝斯降八度：音高是准的
+        let out = run(&mut PitchShift::new(-12.0, 0.0, 60.0, 1.0), &mix(&[41.2], 0.0));
+        assert!(at(&out[0][48_000..], 20.6) > 0.08, "{}", at(&out[0][48_000..], 20.6));
     }
 
     /// 弹簧混响：衰减的时间照设的来。

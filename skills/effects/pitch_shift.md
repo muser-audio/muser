@@ -4,7 +4,7 @@
 
 Pitch shifter: moves the sound up or down by an interval - an octave under a riff, a harmony above a lead, a whammy dive when `semitones` is automated, a slight detune for thickening.
 
-**Where to put it**: Before the amp for an octave pedal ([pitch_shift, amp]); after it for a clean harmony voice. Works best on single notes; chords warble. With mix 0.5 the shifted voice is added to the original; with mix 1 only the shifted one is heard.
+**Where to put it**: Before the amp for an octave pedal ([pitch_shift, amp]); after it for a clean harmony voice. Single notes and simple chords. With mix 0.5 the shifted voice is added to the original; with mix 1 only the shifted one is heard.
 
 Latest parameters: `muser effects pitch_shift` (MCP: `describe_effect`)
 
@@ -14,7 +14,7 @@ Latest parameters: `muser effects pitch_shift` (MCP: `describe_effect`)
 |---|---|---|---|
 | `semitones` | -12 | -24 – 24 st | Interval: -12 an octave down (octaver); +12 an octave up; +7 a fifth; +3 / +4 a third; automate it for a whammy |
 | `cents` | 0 | -100 – 100 cents | Fine tuning on top: with semitones 0 and mix 0.5, 8-15 cents is a doubling |
-| `grain_ms` | 60 | 20 – 120 ms | Length of the pieces it works in: shorter follows fast notes better but is rougher on low notes; 60 is a middle |
+| `grain_ms` | 60 | 20 – 120 ms | The farthest it may jump to find a place where the sound fits together: single notes need little and take little; chords and low notes need 40 or more |
 | `mix` | 0.5 | 0 – 1 | Dry/wet mix: 0.5 the shifted voice beside the original; 1 only the shifted voice |
 | `keep_formants` | 0 | 0 – 1 | For voices: how much of the singer's own colour stays. 0 it moves with the pitch (chipmunk, giant); 1 the same throat singing another note. Above 0 it works on one voice only (chords and noise pass unshifted), grain_ms is not used, and it must be above 0 from the start to be automated |
 
@@ -58,10 +58,28 @@ All parameters can be omitted and take their default when omitted; when a value 
   {"type": "pitch_shift", "semitones": 7, "mix": 0.4, "keep_formants": 1}
   ```
 
+- A voice moved up naturally (a smaller singer, not the same one)
+
+  ```json
+  {"type": "pitch_shift", "semitones": 5, "mix": 1, "keep_formants": 0.6}
+  ```
+
+- Man to little girl (an octave: the song's key stays)
+
+  ```json
+  {"type": "pitch_shift", "semitones": 12, "mix": 1, "keep_formants": 0.65}
+  ```
+
+- Man to giant
+
+  ```json
+  {"type": "pitch_shift", "semitones": -12, "mix": 1, "keep_formants": 0.7}
+  ```
+
 ## Tips and common mistakes
 
-- It is for single lines. The length of its two read heads follows the note's period, which makes one note come out clean (within 0.1 cent, no flutter, measured on sines); a chord has no single period and flutters slightly.
+- It reads a delay line faster or slower and, when it has to jump, joins where the wave is most alike: single notes and simple chords come out in tune and without gaps (a bass an octave down is exact); a dense mix still roughens.
 - A fixed interval is not in the key: +7 over every note of a scale gives some wrong harmonies. For a harmony in the key write the second voice as notes.
 - A whammy: `mix` 1, `semitones` 0, and an automation of `semitones` (target `effects[i]`) - down to -12 over a bar for a dive bomb, up to 12 over a beat or two for a squeal. While it rests at 0 the sound passes through untouched.
-- For a voice set `keep_formants` 1: the singer's own colour stays (measured on recorded singing a fifth up: the spectrum moves 1-2 dB instead of 4-6). It hears one voice only - chords pass unshifted - and a voice moved up comes out a few dB quieter. For whole-body changes (bigger, smaller) use values between.
+- For a voice set `keep_formants` 1: the singer's own colour stays (measured on recorded singing a fifth up: the spectrum moves 1-2 dB instead of 4-6). It hears one voice only - chords pass unshifted - and a voice moved up comes out a few dB quieter. To become somebody else use values between: a real smaller person has a higher voice and a shorter throat, but the throat changes far less than the pitch - 0.6-0.7 sounds like a person, 0 like a chipmunk. Sung over a backing, move by 12 so the key stays.
 - An octave below before the amp thickens a lead; after the amp it stays a separate, cleaner voice.

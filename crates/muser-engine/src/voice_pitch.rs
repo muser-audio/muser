@@ -13,7 +13,7 @@ use std::f64::consts::PI;
 
 use manguebyte::prelude::{AudioBuffer, ProcessContext, ProcessSpec, Processor};
 
-use crate::pedals::{pitch_of, Pedal};
+use crate::pedals::{lanczos, pitch_of, Pedal};
 
 /// 最低认到这个音高（和 [`pitch_of`] 一样）。
 const LOWEST_HZ: f64 = 70.0;
@@ -269,15 +269,7 @@ impl VoicePitch {
             let w = 0.5 + 0.5 * (PI * (d / if d < 0.0 { left } else { right }).clamp(-1.0, 1.0)).cos();
             let pos = from + d * rate;
             let (whole, frac) = (pos.floor(), pos - pos.floor());
-            // 小数位置：八点的 Lanczos（线性插值会把高频磨掉）
-            let kernel: [f32; 8] = std::array::from_fn(|i| {
-                let x = i as f64 - 3.0 - frac;
-                if x.abs() < 1e-9 {
-                    1.0
-                } else {
-                    ((PI * x).sin() * (PI * x / 4.0).sin() * 4.0 / (PI * PI * x * x)) as f32
-                }
-            });
+            let kernel = lanczos(frac);
             let first = whole as i64 - 3;
             for c in 0..channels {
                 let v: f32 = kernel.iter().enumerate().map(|(i, k)| k * self.past[c][(first + i as i64).rem_euclid(size) as usize]).sum();

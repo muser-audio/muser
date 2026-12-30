@@ -1445,11 +1445,11 @@ pub static EFFECT_SPECS: &[EffectSpec] = &[
     EffectSpec {
         name: "pitch_shift",
         summary: "Pitch shifter: moves the sound up or down by an interval - an octave under a riff, a harmony above a lead, a whammy dive when `semitones` is automated, a slight detune for thickening.",
-        placement: "Before the amp for an octave pedal ([pitch_shift, amp]); after it for a clean harmony voice. Works best on single notes; chords warble. With mix 0.5 the shifted voice is added to the original; with mix 1 only the shifted one is heard.",
+        placement: "Before the amp for an octave pedal ([pitch_shift, amp]); after it for a clean harmony voice. Single notes and simple chords. With mix 0.5 the shifted voice is added to the original; with mix 1 only the shifted one is heard.",
         params: &[
             p("semitones", -24.0, 24.0, -12.0, "st", "Interval: -12 an octave down (octaver); +12 an octave up; +7 a fifth; +3 / +4 a third; automate it for a whammy"),
             p("cents", -100.0, 100.0, 0.0, "cents", "Fine tuning on top: with semitones 0 and mix 0.5, 8-15 cents is a doubling"),
-            p("grain_ms", 20.0, 120.0, 60.0, "ms", "Length of the pieces it works in: shorter follows fast notes better but is rougher on low notes; 60 is a middle"),
+            p("grain_ms", 20.0, 120.0, 60.0, "ms", "The farthest it may jump to find a place where the sound fits together: single notes need little and take little; chords and low notes need 40 or more"),
             p("mix", 0.0, 1.0, 0.5, "", "Dry/wet mix: 0.5 the shifted voice beside the original; 1 only the shifted voice"),
             p("keep_formants", 0.0, 1.0, 0.0, "", "For voices: how much of the singer's own colour stays. 0 it moves with the pitch (chipmunk, giant); 1 the same throat singing another note. Above 0 it works on one voice only (chords and noise pass unshifted), grain_ms is not used, and it must be above 0 from the start to be automated"),
         ],
