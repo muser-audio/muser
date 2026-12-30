@@ -510,6 +510,7 @@ Any effect can take `"bypass": true` to be turned off temporarily (bypass: the s
 | `gate` | Noise gate (silence between riffs, before a high-gain amp) | [gate.md](skills/effects/gate.md) |
 | `wah` | Wah pedal: by automation, by how hard you play, or sweeping by itself | [wah.md](skills/effects/wah.md) |
 | `spring_reverb` | The dripping spring reverb of a guitar amp | [spring_reverb.md](skills/effects/spring_reverb.md) |
+| `pitch_correct` | Auto-tune: pull a sung line onto the notes of a key, or of a melody track | [pitch_correct.md](skills/effects/pitch_correct.md) |
 | `pitch_shift` | Octave pedal, harmonizer, whammy (single lines) | [pitch_shift.md](skills/effects/pitch_shift.md) |
 | `rotary` | Rotating speaker (Leslie) | [rotary.md](skills/effects/rotary.md) |
 | `graphic_eq` | Seven-band graphic equalizer pedal | [graphic_eq.md](skills/effects/graphic_eq.md) |
@@ -528,6 +529,7 @@ Any effect can take `"bypass": true` to be turned off temporarily (bypass: the s
 
 ### Recommended chain order
 
+- Vocal recording: `pitch_correct` first, then as any track.
 - Single track: `eq → transient_shaper → compressor → distortion/tape/bitcrusher → chorus/phaser/flanger/tremolo → delay → reverb` (skip what you do not need).
 - Guitar rig: `gate → swell → wah → pitch_shift / feedback → distortion (as a boost) → amp → graphic_eq → chorus/phaser/flanger/rotary → delay → spring_reverb or reverb`.
 - Master: `eq → compressor or multiband_compressor → limiter`, with the limiter always last.

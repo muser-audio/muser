@@ -306,7 +306,13 @@ fn build_one(effect: &Effect, spec: &ProcessSpec, bpm: f64) -> Result<Fx, Effect
         Effect::SpringReverb { model, mix, decay_seconds, tone_hz, drip } => {
             Fx::Pedal(Box::new(crate::pedals::Spring::new(model, *mix, *decay_seconds, *tone_hz, *drip).map_err(EffectError::Library)?))
         }
-        Effect::PitchShift { semitones, cents, grain_ms, mix } => Fx::Pedal(Box::new(crate::pedals::PitchShift::new(*semitones, *cents, *grain_ms, *mix))),
+        Effect::PitchShift { semitones, cents, mix, keep_formants, .. } if *keep_formants > 0.0 => {
+            Fx::Pedal(Box::new(crate::voice_pitch::VoicePitch::shift(*semitones, *cents, *keep_formants, *mix)))
+        }
+        Effect::PitchCorrect { key, scale, speed_ms, strength, formant_shift, mix, .. } => {
+            Fx::Pedal(Box::new(crate::voice_pitch::VoicePitch::tune(key, scale, *speed_ms, *strength, *formant_shift, *mix)))
+        }
+        Effect::PitchShift { semitones, cents, grain_ms, mix, .. } => Fx::Pedal(Box::new(crate::pedals::PitchShift::new(*semitones, *cents, *grain_ms, *mix))),
         Effect::Rotary { model, rate_hz, depth, spread, mix } => {
             Fx::Pedal(Box::new(crate::pedals::Rotary::new(model, *rate_hz, *depth, *spread, *mix).map_err(EffectError::Library)?))
         }
@@ -372,7 +378,7 @@ fn build_one(effect: &Effect, spec: &ProcessSpec, bpm: f64) -> Result<Fx, Effect
         Effect::Distortion { mode, model, drive_db, tone_hz, low_cut_hz, cabinet, output_db, mix } => Fx::Distortion(
             crate::distortion::Distortion::load(mode, model, *drive_db, *tone_hz, *low_cut_hz, cabinet, *output_db, *mix).map_err(EffectError::Library)?,
         ),
-        Effect::Vocoder { bands, low_hz, high_hz, formant_shift, attack_ms, release_ms, gain_db, mix, .. } => Fx::Vocoder(MakeupVocoder {
+        Effect::Vocoder { bands, low_hz, high_hz, formant_shift, attack_ms, release_ms, gain_db, mix, sibilance, .. } => Fx::Vocoder(MakeupVocoder {
             vocoder: Vocoder::new()
                 .with_bands(bands.round() as usize)
                 .with_range_hz(*low_hz, *high_hz)
@@ -385,6 +391,8 @@ fn build_one(effect: &Effect, spec: &ProcessSpec, bpm: f64) -> Result<Fx, Effect
             high_hz: *high_hz,
             gain: manguebyte::prelude::decibels::db_to_gain(gain_db + VOCODER_MAKEUP_DB) as f32,
             mix: *mix as f32,
+            sibilance: *sibilance as f32,
+            hiss: Hiss::default(),
             dry: AudioBuffer::new(0, 0),
         }),
         Effect::GranularDelay { position_ms, spray_ms, grain_ms, density_hz, pitch_semitones, pitch_spray, stereo_spread, feedback, mix } => Fx::GranularDelay(
@@ -419,7 +427,43 @@ pub struct MakeupVocoder {
     high_hz: f64,
     gain: f32,
     mix: f32,
+    sibilance: f32,
+    hiss: Hiss,
     dry: AudioBuffer<f32>,
+}
+
+/// 从人声里挑出齿音（s、t、sh、气）：4.5 kHz 以上的，而且这一刻高处比低处响——唱元音的时候低处响得多，就关着，
+/// 不会把歌手自己的声音漏出来。
+#[derive(Default)]
+struct Hiss {
+    /// 高通（两级二阶）的系数和记忆
+    c: [f32; 5],
+    z: [[f32; 2]; 2],
+    follow: f32,
+    high: f32,
+    all: f32,
+}
+
+impl Hiss {
+    fn new(sr: f64) -> Self {
+        let w = std::f64::consts::TAU * 4500.0 / sr;
+        let (cos, alpha) = (w.cos(), w.sin() / std::f64::consts::SQRT_2);
+        let c = [(1.0 + cos) / 2.0, -(1.0 + cos), (1.0 + cos) / 2.0, -2.0 * cos, 1.0 - alpha].map(|x| (x / (1.0 + alpha)) as f32);
+        Self { c, follow: 1.0 - (-1.0 / (0.004 * sr)).exp() as f32, ..Default::default() }
+    }
+    fn next(&mut self, x: f32) -> f32 {
+        let c = self.c;
+        let mut y = x;
+        for z in &mut self.z {
+            let v = c[0] * y + z[0];
+            *z = [c[1] * y - c[3] * v + z[1], c[2] * y - c[4] * v];
+            y = v;
+        }
+        self.high += self.follow * (y * y - self.high);
+        self.all += self.follow * (x * x - self.all);
+        let share = self.high / (self.all + 1e-9);
+        y * ((share - 0.15) / 0.25).clamp(0.0, 1.0)
+    }
 }
 
 impl MakeupVocoder {
@@ -439,6 +483,7 @@ impl MakeupVocoder {
             "release_ms" => self.vocoder.set_release_ms(v),
             "gain_db" => self.gain = manguebyte::prelude::decibels::db_to_gain(v + VOCODER_MAKEUP_DB) as f32,
             "mix" => self.mix = v as f32,
+            "sibilance" => self.sibilance = v as f32,
             _ => {}
         }
     }
@@ -461,12 +506,22 @@ impl MakeupVocoder {
                 *o = *o * wet + *d * dry;
             }
         }
+        if let Some((voice, offset)) = context.and_then(|c| c.sidechain.map(|s| (s, c.offset))).filter(|(s, _)| self.sibilance > 0.0 && s.num_channels() > 0) {
+            // 这里不要声码器那 40 dB 补偿：放过来的就是人声本身
+            let gain = wet * self.sibilance * manguebyte::prelude::decibels::db_to_gain(-VOCODER_MAKEUP_DB) as f32;
+            for i in 0..n.min(voice.num_frames().saturating_sub(offset)) {
+                let x = (0..voice.num_channels()).map(|c| voice.channel(c)[offset + i]).sum::<f32>() / voice.num_channels() as f32;
+                let y = self.hiss.next(x) * gain;
+                (0..ch).for_each(|c| buffer.channel_mut(c)[i] += y);
+            }
+        }
     }
 }
 
 impl Processor<f32> for MakeupVocoder {
     fn prepare(&mut self, spec: &ProcessSpec) {
         self.vocoder.prepare(spec);
+        self.hiss = Hiss::new(spec.sample_rate);
         self.dry = AudioBuffer::new(spec.num_channels, spec.max_block_size);
     }
     fn process(&mut self, buffer: &mut AudioBuffer<f32>) {
@@ -477,6 +532,7 @@ impl Processor<f32> for MakeupVocoder {
     }
     fn reset(&mut self) {
         self.vocoder.reset();
+        (self.hiss.z, self.hiss.high, self.hiss.all) = ([[0.0; 2]; 2], 0.0, 0.0);
     }
 }
 
@@ -613,6 +669,7 @@ pub fn chain_latency(chain: &[Fx]) -> usize {
             Fx::Limiter(l) => l.latency_samples(),
             Fx::Amp(a) => a.latency_samples(),
             Fx::Other(p) => p.latency_samples(),
+            Fx::Pedal(p) => p.latency_samples(),
             #[cfg(feature = "host")]
             Fx::Plugin(p) => p.latency_samples(),
             _ => 0,
@@ -665,5 +722,22 @@ pub fn apply_chain(
             }
             start = end;
         }
+    }
+}
+
+#[cfg(test)]
+mod hiss_tests {
+    use super::Hiss;
+
+    /// 7 kHz 的齿音放过来，200 Hz 加一点 6 kHz 泛音的元音不放。
+    #[test]
+    fn only_what_is_mostly_high_comes_through() {
+        let run = |parts: &[(f32, f32)]| {
+            let mut h = Hiss::new(48_000.0);
+            let y: Vec<f32> = (0..9600).map(|i| h.next(parts.iter().map(|(f, a)| a * (std::f32::consts::TAU * f * i as f32 / 48_000.0).sin()).sum())).collect();
+            (y[4800..].iter().map(|v| v * v).sum::<f32>() / 4800.0 * 2.0).sqrt()
+        };
+        assert!((run(&[(7000.0, 0.1)]) - 0.1).abs() < 0.02, "{}", run(&[(7000.0, 0.1)]));
+        assert!(run(&[(200.0, 0.3), (6000.0, 0.05)]) < 1e-3);
     }
 }

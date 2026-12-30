@@ -956,7 +956,7 @@ impl Pedal for Swell {
 }
 
 /// 一圈最近的声音（`ring`，写到了 `at`，采样率 `rate`）里的音高（70 – 1000 Hz）；认不清（不够像周期的）是 None。
-fn pitch_of(ring: &[f32], at: usize, rate: f64) -> Option<f64> {
+pub(crate) fn pitch_of(ring: &[f32], at: usize, rate: f64) -> Option<f64> {
     let n = ring.len();
     let x: Vec<f32> = (0..n).map(|i| ring[(at + i) % n]).collect();
     let energy: f32 = x.iter().map(|v| v * v).sum();

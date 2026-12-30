@@ -299,12 +299,13 @@ EFFECT_EXTRA = {
         "presets": [
             ("Classic robot choir (carrier: sawtooth pad)", {"type": "vocoder", "sidechain": "voice", "bands": 16}),
             ("Vintage rough", {"type": "vocoder", "sidechain": "voice", "bands": 8, "release_ms": 30}),
-            ("Clear, intelligible", {"type": "vocoder", "sidechain": "voice", "bands": 32, "high_hz": 10000}),
+            ("Clear, intelligible", {"type": "vocoder", "sidechain": "voice", "bands": 32, "high_hz": 10000, "sibilance": 0.5}),
         ],
         "tips": [
             "Put it on the **carrier** track (synth chords, string machine, sawtooth pad); `sidechain` names the **modulator** signal: a voice (an audio track) or any rhythmic track.",
             "The modulator track is often set to `\"muted\": true`: it only shapes the sound and makes no sound of its own (the sidechain still gets its signal).",
             "The carrier must keep sounding and be rich in overtones; when the carrier stops the vocoder is silent. Chords change along with the notes the voice sings.",
+            "If the words are hard to follow, raise `sibilance` (0.3-0.6): the bands hold only the carrier, so s, t and sh disappear; this lets the voice's own through, and only while they sound.",
             "When the modulator is a calibrated built-in instrument, gain_db 0 is about as loud as the original; when a vocal recording is on the quiet side, raise gain_db.",
         ],
     },
@@ -371,17 +372,35 @@ EFFECT_EXTRA = {
             "`\"model\": \"yinse:pedal/<owner>/<name>\"` is a tank of the yinse library (`muser yinse search pedal`, see [../yinse.md](../yinse.md)): how many springs, how long, how dark. Without one it is a plain three-spring tank (37 to 51 ms a round trip) - the usual figures, not measured from one amplifier. For a room or a hall use `reverb`.",
         ],
     },
+    "pitch_correct": {
+        "presets": [
+            ("Hard-tuned pop voice", {"type": "pitch_correct", "key": "A", "scale": "minor", "speed_ms": 0}),
+            ("Repair nobody notices", {"type": "pitch_correct", "key": "G", "scale": "major", "speed_ms": 120}),
+            ("Follow a melody track instead of a scale", {"type": "pitch_correct", "speed_ms": 20, "sidechain": "melody"}),
+            ("Same notes, bigger and darker singer", {"type": "pitch_correct", "strength": 0, "formant_shift": -3}),
+        ],
+        "tips": [
+            "It works on sound, not on notes: put it on an `audio` track (a recording) or on a sung or bent instrument. To change written notes, change the notes.",
+            "Write the song's own `key` and `scale`. With `chromatic` a note sung more than a quarter tone off lands on the wrong semitone; with the scale it goes to a note that fits.",
+            "`sidechain` names a track that plays the right melody, one note at a time (it can be `\"muted\": true`). While it sounds the voice goes to its note in the nearest octave; while it rests the scale decides. Use it when the take is far off or the melody has notes outside the scale.",
+            "First in the chain, on a dry voice: reverb, doubling and chords hide the pitch. What has no pitch (s, t, breath) passes untouched.",
+            "speed 0 on a voice with slides makes steps between the notes - that is the effect. If they are not wanted, 60-150 ms.",
+            "It looks ahead 46 ms; a render makes up for it, a live session hears it late, and it cannot be added in the middle of one.",
+        ],
+    },
     "pitch_shift": {
         "presets": [
             ("Octave below under a lead (before the amp)", {"type": "pitch_shift", "semitones": -12, "mix": 0.5}),
             ("Harmony a fifth above", {"type": "pitch_shift", "semitones": 7, "mix": 0.4}),
             ("Whammy: all of it shifted, automate semitones", {"type": "pitch_shift", "semitones": 0, "mix": 1.0}),
             ("Detune thickening (a few cents, no wobble)", {"type": "pitch_shift", "semitones": 0, "cents": 9, "mix": 0.4}),
+            ("A second singer a fifth above", {"type": "pitch_shift", "semitones": 7, "mix": 0.4, "keep_formants": 1}),
         ],
         "tips": [
             "It is for single lines. The length of its two read heads follows the note's period, which makes one note come out clean (within 0.1 cent, no flutter, measured on sines); a chord has no single period and flutters slightly.",
             "A fixed interval is not in the key: +7 over every note of a scale gives some wrong harmonies. For a harmony in the key write the second voice as notes.",
             "A whammy: `mix` 1, `semitones` 0, and an automation of `semitones` (target `effects[i]`) - down to -12 over a bar for a dive bomb, up to 12 over a beat or two for a squeal. While it rests at 0 the sound passes through untouched.",
+            "For a voice set `keep_formants` 1: the singer's own colour stays (measured on recorded singing a fifth up: the spectrum moves 1-2 dB instead of 4-6). It hears one voice only - chords pass unshifted - and a voice moved up comes out a few dB quieter. For whole-body changes (bigger, smaller) use values between.",
             "An octave below before the amp thickens a lead; after the amp it stays a separate, cleaner voice.",
         ],
     },
@@ -1761,7 +1780,7 @@ By default every track goes straight to the master bus. Use routing when you nee
 
 def validate_presets():
     """Put all scenario presets into one project and hand it to muser validate."""
-    tracks = [{"name": "kick", "instrument": "drums.909", "clips": []}, {"name": "voice", "instrument": "choir.solo", "clips": []}]
+    tracks = [{"name": "melody", "instrument": "synth.poly", "clips": []}, {"name": "kick", "instrument": "drums.909", "clips": []}, {"name": "voice", "instrument": "choir.solo", "clips": []}]
     for name, extra in EFFECT_EXTRA.items():
         for _, preset in extra["presets"]:
             tracks.append({"instrument": "synth.poly", "effects": [preset], "clips": []})

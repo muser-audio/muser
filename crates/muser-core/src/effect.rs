@@ -495,6 +495,9 @@ pub enum Effect {
         /// 干湿比
         #[serde(default = "default_vocoder_mix")]
         mix: f64,
+        /// 齿音：s、t、sh 这些字音直接放过来多少（频带里只有载波，这些音会糊掉）
+        #[serde(default)]
+        sibilance: f64,
         /// 调制信号（音轨或总线名，多是人声）：它的频谱塑造本轨的声音。
         #[serde(default, skip_serializing_if = "Option::is_none")]
         sidechain: Option<String>,
@@ -607,6 +610,30 @@ pub enum Effect {
         grain_ms: f64,
         #[serde(default = "default_half")]
         mix: f64,
+        /// 人声：共振峰留住多少（0 跟着音高走，1 不动）。大于 0 换一种做法（按周期切段重摆），只认单音，有约 46 ms 延迟（渲染时补齐）
+        #[serde(default)]
+        keep_formants: f64,
+    },
+    /// 修音：听唱的是什么音高，拉到音阶里最近的音（或者 `sidechain` 那条轨正在响的音）。
+    PitchCorrect {
+        /// 主音（音名）
+        #[serde(default = "default_correct_key")]
+        key: String,
+        #[serde(default = "default_correct_scale")]
+        scale: String,
+        /// 多久拉到位：0 是电音味，几十到一两百毫秒是听不出来的修正
+        #[serde(default = "default_correct_speed")]
+        speed_ms: f64,
+        #[serde(default = "default_unit")]
+        strength: f64,
+        /// 共振峰平移（半音）：+ 更尖细，- 更厚
+        #[serde(default)]
+        formant_shift: f64,
+        #[serde(default = "default_unit")]
+        mix: f64,
+        /// 带路的旋律（音轨或总线名，单音）：它响着的时候照它的音，不照音阶。
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        sidechain: Option<String>,
     },
     /// 旋转音箱（Leslie）：高音号角和低音鼓各自转，多普勒加音量起伏。
     Rotary {
@@ -856,6 +883,15 @@ fn default_spring_drip() -> f64 {
 fn default_minus_twelve() -> f64 {
     -12.0
 }
+fn default_correct_key() -> String {
+    "C".into()
+}
+fn default_correct_scale() -> String {
+    "chromatic".into()
+}
+fn default_correct_speed() -> f64 {
+    40.0
+}
 fn default_grain_ms() -> f64 {
     60.0
 }
@@ -1095,6 +1131,8 @@ pub struct EffectSpec {
 const fn p(name: &'static str, min: f64, max: f64, default: f64, unit: &'static str, description: &'static str) -> ParamSpec {
     ParamSpec { name, min, max, default, unit, description }
 }
+
+const CORRECT_SCALES: &[&str] = &["chromatic", "major", "minor", "harmonic_minor", "major_pentatonic", "minor_pentatonic"];
 
 /// 所有效果器的描述表。
 pub static EFFECT_SPECS: &[EffectSpec] = &[
@@ -1413,9 +1451,31 @@ pub static EFFECT_SPECS: &[EffectSpec] = &[
             p("cents", -100.0, 100.0, 0.0, "cents", "Fine tuning on top: with semitones 0 and mix 0.5, 8-15 cents is a doubling"),
             p("grain_ms", 20.0, 120.0, 60.0, "ms", "Length of the pieces it works in: shorter follows fast notes better but is rougher on low notes; 60 is a middle"),
             p("mix", 0.0, 1.0, 0.5, "", "Dry/wet mix: 0.5 the shifted voice beside the original; 1 only the shifted voice"),
+            p("keep_formants", 0.0, 1.0, 0.0, "", "For voices: how much of the singer's own colour stays. 0 it moves with the pitch (chipmunk, giant); 1 the same throat singing another note. Above 0 it works on one voice only (chords and noise pass unshifted), grain_ms is not used, and it must be above 0 from the start to be automated"),
         ],
         choices: &[],
         example: r#"{ "type": "pitch_shift", "semitones": -12, "mix": 0.5 }"#,
+    },
+    EffectSpec {
+        name: "pitch_correct",
+        summary: "Pitch correction (auto-tune): hears which note a voice sings and pulls it onto the nearest note of a key - gently to repair, or at once for the robotic pop sound.",
+        placement: "First on a vocal track, before compressor, distortion, chorus and reverb: it must hear one clean voice. It works on sound, so it is for recordings and sung or bent instruments; plain notes of a synth are in tune already. Not for chords or a whole mix.",
+        params: &[
+            p("speed_ms", 0.0, 400.0, 40.0, "ms", "How long it takes to arrive on the note: 0 at once, the hard-tuned pop effect; 20-60 tight; 80-200 unnoticed, keeps vibrato and slides"),
+            p("strength", 0.0, 1.0, 1.0, "", "How far it is pulled: 0 not at all; 1 all the way onto the note"),
+            p("formant_shift", -12.0, 12.0, 0.0, "semitones", "Size of the throat, without moving the note: + smaller and brighter; - bigger and darker"),
+            p("mix", 0.0, 1.0, 1.0, "", "Dry/wet mix: below 1 the uncorrected voice is heard beside it (doubling)"),
+        ],
+        choices: &[
+            ChoiceSpec { name: "key", choices: &["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"], default: "C", description: "The tonic of the scale (other spellings such as Db are fine)" },
+            ChoiceSpec {
+                name: "scale",
+                choices: CORRECT_SCALES,
+                default: "chromatic",
+                description: "Which notes it may go to: chromatic is the nearest semitone (repairs a fairly good take); with the song's own scale a wrong semitone is moved to a right one",
+            },
+        ],
+        example: r#"{ "type": "pitch_correct", "key": "A", "scale": "minor", "speed_ms": 0 }"#,
     },
     EffectSpec {
         name: "rotary",
@@ -1501,6 +1561,7 @@ pub static EFFECT_SPECS: &[EffectSpec] = &[
             p("release_ms", 0.1, 2000.0, 10.0, "ms", "Release time of the envelope follower. Longer is smoother"),
             p("gain_db", -24.0, 24.0, 0.0, "dB", "Output gain"),
             p("mix", 0.0, 1.0, 1.0, "", "Dry/wet mix"),
+            p("sibilance", 0.0, 1.0, 0.0, "", "How much of the voice's own s, t, sh and breath is let through on top, so the words can be understood: 0 none; 0.3-0.6 clear"),
         ],
         choices: &[],
         example: r#"{ "type": "vocoder", "sidechain": "voice", "bands": 16 }"#,
@@ -1580,6 +1641,7 @@ impl Effect {
             Effect::FormantFilter { .. } => "formant_filter",
             Effect::SpringReverb { .. } => "spring_reverb",
             Effect::PitchShift { .. } => "pitch_shift",
+            Effect::PitchCorrect { .. } => "pitch_correct",
             Effect::Rotary { .. } => "rotary",
             Effect::GraphicEq { .. } => "graphic_eq",
             Effect::Swell { .. } => "swell",
@@ -1594,7 +1656,7 @@ impl Effect {
     /// 侧链（触发 / 调制信号）的音轨或总线名：压缩器的 `sidechain`、声码器的调制信号。
     pub fn sidechain(&self) -> Option<&str> {
         match self {
-            Effect::Compressor { sidechain, .. } | Effect::Vocoder { sidechain, .. } => sidechain.as_deref(),
+            Effect::Compressor { sidechain, .. } | Effect::Vocoder { sidechain, .. } | Effect::PitchCorrect { sidechain, .. } => sidechain.as_deref(),
             _ => None,
         }
     }
@@ -1650,7 +1712,12 @@ impl Effect {
             Effect::SpringReverb { mix, decay_seconds, tone_hz, drip, .. } => {
                 vec![("mix", mix), ("decay_seconds", decay_seconds), ("tone_hz", tone_hz), ("drip", drip)]
             }
-            Effect::PitchShift { semitones, cents, grain_ms, mix } => vec![("semitones", semitones), ("cents", cents), ("grain_ms", grain_ms), ("mix", mix)],
+            Effect::PitchShift { semitones, cents, grain_ms, mix, keep_formants } => {
+                vec![("semitones", semitones), ("cents", cents), ("grain_ms", grain_ms), ("mix", mix), ("keep_formants", keep_formants)]
+            }
+            Effect::PitchCorrect { speed_ms, strength, formant_shift, mix, .. } => {
+                vec![("speed_ms", speed_ms), ("strength", strength), ("formant_shift", formant_shift), ("mix", mix)]
+            }
             Effect::Rotary { rate_hz, depth, spread, mix, .. } => vec![("rate_hz", rate_hz), ("depth", depth), ("spread", spread), ("mix", mix)],
             Effect::GraphicEq { b100, b200, b400, b800, b1600, b3200, b6400, level_db } => vec![
                 ("b100", b100),
@@ -1695,7 +1762,7 @@ impl Effect {
             Effect::Tape { drive_db, asymmetry, wow_cents, flutter_cents, mix, .. } => {
                 vec![("drive_db", drive_db), ("asymmetry", asymmetry), ("wow_cents", wow_cents), ("flutter_cents", flutter_cents), ("mix", mix)]
             }
-            Effect::Vocoder { bands, low_hz, high_hz, formant_shift, attack_ms, release_ms, gain_db, mix, .. } => vec![
+            Effect::Vocoder { bands, low_hz, high_hz, formant_shift, attack_ms, release_ms, gain_db, mix, sibilance, .. } => vec![
                 ("bands", bands),
                 ("low_hz", low_hz),
                 ("high_hz", high_hz),
@@ -1704,6 +1771,7 @@ impl Effect {
                 ("release_ms", release_ms),
                 ("gain_db", gain_db),
                 ("mix", mix),
+                ("sibilance", sibilance),
             ],
             Effect::GranularDelay { position_ms, spray_ms, grain_ms, density_hz, pitch_semitones, pitch_spray, stereo_spread, feedback, mix, .. } => vec![
                 ("position_ms", position_ms),
@@ -1782,7 +1850,13 @@ impl Effect {
             Effect::Vocoder { sidechain: None, .. } => {
                 return Err("vocoder needs \"sidechain\": the name of the track or bus carrying the modulator signal (usually a vocal)".to_string());
             }
-            Effect::Compressor { .. } | Effect::Vocoder { .. } if self.sidechain().is_some_and(|s| s.trim().is_empty()) => {
+            Effect::PitchCorrect { key, .. } if crate::tuning::pitch_class(key).is_none() => {
+                return Err(format!("pitch_correct.key = '{key}' is not a note name (e.g. C, D, Bb, F#)"));
+            }
+            Effect::PitchCorrect { scale, .. } if !CORRECT_SCALES.contains(&scale.trim().to_ascii_lowercase().as_str()) => {
+                return Err(format!("pitch_correct.scale = '{scale}' is invalid; choose one of: {}", CORRECT_SCALES.join(" / ")));
+            }
+            Effect::Compressor { .. } | Effect::Vocoder { .. } | Effect::PitchCorrect { .. } if self.sidechain().is_some_and(|s| s.trim().is_empty()) => {
                 return Err(format!("{name}.sidechain must not be an empty string"));
             }
             Effect::SpringReverb { model, .. } | Effect::Rotary { model, .. } if !model.trim().is_empty() && !model.trim().starts_with("yinse:") => {

@@ -16,6 +16,7 @@ Latest parameters: `muser effects pitch_shift` (MCP: `describe_effect`)
 | `cents` | 0 | -100 – 100 cents | Fine tuning on top: with semitones 0 and mix 0.5, 8-15 cents is a doubling |
 | `grain_ms` | 60 | 20 – 120 ms | Length of the pieces it works in: shorter follows fast notes better but is rougher on low notes; 60 is a middle |
 | `mix` | 0.5 | 0 – 1 | Dry/wet mix: 0.5 the shifted voice beside the original; 1 only the shifted voice |
+| `keep_formants` | 0 | 0 – 1 | For voices: how much of the singer's own colour stays. 0 it moves with the pitch (chipmunk, giant); 1 the same throat singing another note. Above 0 it works on one voice only (chords and noise pass unshifted), grain_ms is not used, and it must be above 0 from the start to be automated |
 
 All parameters can be omitted and take their default when omitted; when a value is out of range, `muser validate` reports the exact location.
 
@@ -51,9 +52,16 @@ All parameters can be omitted and take their default when omitted; when a value 
   {"type": "pitch_shift", "semitones": 0, "cents": 9, "mix": 0.4}
   ```
 
+- A second singer a fifth above
+
+  ```json
+  {"type": "pitch_shift", "semitones": 7, "mix": 0.4, "keep_formants": 1}
+  ```
+
 ## Tips and common mistakes
 
 - It is for single lines. The length of its two read heads follows the note's period, which makes one note come out clean (within 0.1 cent, no flutter, measured on sines); a chord has no single period and flutters slightly.
 - A fixed interval is not in the key: +7 over every note of a scale gives some wrong harmonies. For a harmony in the key write the second voice as notes.
 - A whammy: `mix` 1, `semitones` 0, and an automation of `semitones` (target `effects[i]`) - down to -12 over a bar for a dive bomb, up to 12 over a beat or two for a squeal. While it rests at 0 the sound passes through untouched.
+- For a voice set `keep_formants` 1: the singer's own colour stays (measured on recorded singing a fifth up: the spectrum moves 1-2 dB instead of 4-6). It hears one voice only - chords pass unshifted - and a voice moved up comes out a few dB quieter. For whole-body changes (bigger, smaller) use values between.
 - An octave below before the amp thickens a lead; after the amp it stays a separate, cleaner voice.

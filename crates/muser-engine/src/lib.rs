@@ -197,6 +197,7 @@ pub mod synth_check;
 pub mod synth_explore;
 mod synth_filter;
 mod synth_partials;
+mod voice_pitch;
 pub mod voice_record;
 pub mod wavetable_make;
 pub mod yinse_synth;
@@ -1383,6 +1384,7 @@ mod tests {
             "wah",
             "spring_reverb",
             "pitch_shift",
+            "pitch_correct",
             "rotary",
         ];
         let song = |effects: serde_json::Value| {

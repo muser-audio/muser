@@ -393,7 +393,8 @@ function rigBlock() {
     rig.map((e, n) => { const info = FXINFO[e.type] || { knobs: [] };
       const sw = lampSwitch(!e.bypass, t(e.bypass ? "bypass" : "arpOn"), () => { e.bypass = !e.bypass; rigSend(); paintPanel(); });
       return el("div", { class: "fxrow" + (e.bypass ? " off" : "") }, el("div", { class: "nm", style: "display:flex;align-items:center;gap:8px" }, sw, el("b", {}, e.type)),
-        el("div", { class: "knobs" }, info.knobs.slice(0, 5).map((k) => knob(k.name, k.min, k.max, k.default, e[k.name] ?? k.default, (v) => { e[k.name] = v; rigKeep(); if (live) post("/api/live/effect-param", { index: n, name: k.name, value: v }); }, { small: true, unit: k.unit, colour: "var(--warn)" }))),
+        el("div", { class: "knobs" }, info.knobs.slice(0, 5).map((k) => knob(k.name, k.min, k.max, k.default, e[k.name] ?? k.default, (v) => { e[k.name] = v; if (k.name === "keep_formants") { rigSend(); return; } rigKeep(); if (live) post("/api/live/effect-param", { index: n, name: k.name, value: v }); }, { small: true, unit: k.unit, colour: "var(--warn)" })),
+          ((FXLIST.find((x) => x.name === e.type) || {}).choices || []).map((c) => { const s = el("select", { style: "align-self:center", title: c.description, "aria-label": c.name }, c.choices.map((v) => el("option", { value: v }, v))); s.value = e[c.name] ?? c.default; s.onchange = () => { e[c.name] = s.value; rigSend(); }; return s; })),
         el("button", { class: "small", onclick: () => { rig.splice(n, 1); rigSend(); paintPanel(); } }, "✕")); }),
     el("div", { style: "margin-top:10px" }, add));
 }

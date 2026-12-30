@@ -358,7 +358,7 @@ fn open_rack(state: &State, spec: &str, rel: &str) -> Result<Value, String> {
 
 /// 能放进机架的东西：效果器（名字和一句话）、乐器（内置的名字）。库里的音色和机架页面自己有清单。
 fn catalog() -> Value {
-    json!({ "effects": muser_core::EFFECT_SPECS.iter().map(|s| json!({ "name": s.name, "summary": s.summary })).collect::<Vec<_>>(),
+    json!({ "effects": muser_core::EFFECT_SPECS.iter().map(|s| json!({ "name": s.name, "summary": s.summary, "choices": s.choices })).collect::<Vec<_>>(),
         "builtin": muser_engine::instrument::available(), "ops": muser_engine::rack::OPS, "shapes": muser_engine::rack::SHAPES })
 }
 

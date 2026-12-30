@@ -20,6 +20,7 @@ Latest parameters: `muser effects vocoder` (MCP: `describe_effect`)
 | `release_ms` | 10 | 0.1 – 2000 ms | Release time of the envelope follower. Longer is smoother |
 | `gain_db` | 0 | -24 – 24 dB | Output gain |
 | `mix` | 1 | 0 – 1 | Dry/wet mix |
+| `sibilance` | 0 | 0 – 1 | How much of the voice's own s, t, sh and breath is let through on top, so the words can be understood: 0 none; 0.3-0.6 clear |
 
 All parameters can be omitted and take their default when omitted; when a value is out of range, `muser validate` reports the exact location.
 
@@ -46,7 +47,7 @@ All parameters can be omitted and take their default when omitted; when a value 
 - Clear, intelligible
 
   ```json
-  {"type": "vocoder", "sidechain": "voice", "bands": 32, "high_hz": 10000}
+  {"type": "vocoder", "sidechain": "voice", "bands": 32, "high_hz": 10000, "sibilance": 0.5}
   ```
 
 ## Tips and common mistakes
@@ -54,4 +55,5 @@ All parameters can be omitted and take their default when omitted; when a value 
 - Put it on the **carrier** track (synth chords, string machine, sawtooth pad); `sidechain` names the **modulator** signal: a voice (an audio track) or any rhythmic track.
 - The modulator track is often set to `"muted": true`: it only shapes the sound and makes no sound of its own (the sidechain still gets its signal).
 - The carrier must keep sounding and be rich in overtones; when the carrier stops the vocoder is silent. Chords change along with the notes the voice sings.
+- If the words are hard to follow, raise `sibilance` (0.3-0.6): the bands hold only the carrier, so s, t and sh disappear; this lets the voice's own through, and only while they sound.
 - When the modulator is a calibrated built-in instrument, gain_db 0 is about as loud as the original; when a vocal recording is on the quiet side, raise gain_db.
