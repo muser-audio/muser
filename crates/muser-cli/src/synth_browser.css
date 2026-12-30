@@ -5,9 +5,6 @@
 .sb :focus-visible { outline-offset: -2px; }
 .sb svg { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
 .sb h3 { margin: 12px 8px 4px; font-size: 11px; font-weight: 600; color: var(--faint); }
-button.sb-toggle, button.sb-toggle:hover:not(:disabled) { flex: none; display: grid; place-items: center; width: 32px; min-height: 30px; padding: 0; color: var(--dim); background: var(--button); border: 1px solid var(--line-hi); border-radius: 6px; }
-button.sb-toggle:hover:not(:disabled) { color: var(--text); } button.sb-toggle.on, button.sb-toggle.on:hover:not(:disabled) { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 55%, var(--line-hi)); }
-.sb-toggle svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
 .sb-places > button:first-child { margin-top: 10px; }
 .sb-places { overflow-y: auto; scrollbar-width: thin; padding: 0 6px 10px; border-right: 1px solid var(--line); background: var(--bg); }
 .sb-places button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 4px 8px; color: var(--dim); }
@@ -38,7 +35,10 @@ button.sb-toggle:hover:not(:disabled) { color: var(--text); } button.sb-toggle.o
 .sb-row b, .sb-row small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sb-star { width: 24px; text-align: center !important; padding: 0; color: var(--faint) !important; opacity: 0; } .sb-row:hover .sb-star, .sb-star:focus-visible { opacity: 1; } .sb-star.on { opacity: 1; color: var(--accent) !important; }
 .sb-empty { padding: 12px; color: var(--dim); display: grid; gap: 8px; font-size: 12px; } .sb-empty button { padding: 6px 10px; text-align: center; } .sb-empty button.primary, .sb-empty button.primary:hover:not(:disabled) { background: var(--accent); color: var(--on-accent, var(--bg)); }
-.sb-about { flex: none; padding: 8px 10px; border-top: 1px solid var(--line); font-size: 12px; color: var(--dim); max-height: 132px; overflow-y: auto; scrollbar-width: thin; }
+.sb-foot { flex: none; display: flex; align-items: flex-end; border-top: 1px solid var(--line); }
+.sb button.sb-fold { flex: none; display: grid; place-items: center; width: 32px; height: 30px; margin: 5px 6px; color: var(--dim); } .sb button.sb-fold:hover { color: var(--text); } .sb-fold svg { width: 17px; height: 17px; }
+.sb.shut, .sb.shut .sb-main { display: flex; flex-direction: column; justify-content: flex-end; } .sb.shut .sb-places, .sb.shut .sb-main > :not(.sb-foot), .sb.shut .sb-about { display: none; } .sb.shut .sb-foot { border: 0; justify-content: center; }
+.sb-about { flex: 1; min-width: 0; padding: 8px 10px; font-size: 12px; color: var(--dim); max-height: 132px; overflow-y: auto; scrollbar-width: thin; }
 .sb-about b { color: var(--text); } .sb-about p { margin: 2px 0 6px; } .sb-about .sb-chips { padding: 0; } .sb-about .sb-chips span { padding: 0 6px; font-size: 11px; border: 1px solid var(--line-hi); border-radius: 4px; }
 @media (max-width: 1100px) { .sb { grid-template-columns: 40px minmax(0, 1fr); } .sb-places { padding: 0 4px; } .sb-places button { justify-content: center; padding: 6px 0; } .sb-places button span, .sb-added button:last-child { display: none; } .sb-places h3 { font-size: 0; margin: 5px 4px; border-top: 1px solid var(--line-hi); } }
-@media (max-width: 760px) { .sb-about { display: none; } .sb-list { min-height: 60px; } }
+@media (max-width: 760px) { .sb-about { visibility: hidden; height: 0; padding: 0 10px; } .sb-list { min-height: 60px; } .sb.shut .sb-foot { justify-content: flex-end; } }
