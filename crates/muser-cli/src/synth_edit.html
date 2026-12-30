@@ -41,7 +41,7 @@
   #report { white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.5 var(--mono); color: var(--dim); margin: 6px 0 0; }
   #msg { margin-left: auto; color: var(--warn); font-size: 12px; overflow-wrap: anywhere; } #msg.err { color: var(--err); } #msg.ok { color: var(--ok); }
   table.mod { width: 100%; border-collapse: collapse; } table.mod td { padding: 2px 3px; } table.mod select { width: 100%; } table.mod select, table.mod input { padding: 0 4px; font-size: 12px; appearance: auto; background-image: none; } table.mod input[type=number] { width: 52px; } table.mod button { padding: 0 6px; }
-  .explore { display: grid; gap: 8px; } .found { display: flex; gap: 8px; align-items: center; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; } .found.on { border-color: var(--accent); } .found-copy { flex: 1; min-width: 0; overflow-wrap: anywhere; } #explore { grid-column: 1 / -1; }
+  .explore { display: grid; gap: 8px; } .found { display: flex; gap: 8px; align-items: center; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; } .found.on { border-color: var(--accent); } .found-copy { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   .ro .card.edit, .ro .unit.edit { pointer-events: none; }
   .note { padding: 9px 14px; border-radius: 8px; color: var(--dim); border: 1px solid var(--line); background: var(--panel-2); margin-bottom: 12px; }
   /* 机架 */
@@ -83,6 +83,7 @@
 </style>
 <link rel="stylesheet" href="/synth-shell.css">
 <link rel="stylesheet" href="/synth-surfaces.css">
+<link rel="stylesheet" href="/synth-browser.css">
 </head>
 <body>
 <header class="appbar">
@@ -93,23 +94,16 @@
 </header>
 <div id="drawer"></div>
 <main id="workspace" class="workbench">
-  <aside class="browser" hidden>
-    <div class="browser-title"><h2 id="browserTitle"></h2><button id="browseToggle" type="button" aria-controls="browserContents"></button></div>
-    <div id="browserContents">
-      <div class="searchbox"><i aria-hidden="true"></i><input id="find" type="text" autocomplete="off"></div>
-      <div class="create-actions"><button id="new" type="button"></button><button id="newRack" type="button"></button><button id="newDrum" type="button"></button><button id="explore" type="button"></button></div>
-      <nav id="list" aria-labelledby="browserTitle"></nav>
-      <div class="library-location"><span class="folder-icon" aria-hidden="true"></span><span id="where"></span></div>
-    </div>
-  </aside>
+  <aside class="browser" id="browser" hidden></aside>
   <div id="editor"><div class="card muted" id="empty"></div></div>
 </main>
+<script src="/synth-browser.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
 const el = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (k === "class") e.className = v; else if (k.startsWith("on")) e[k] = v; else if (v !== false && v != null) e.setAttribute(k, v === true ? "" : v); } for (const c of kids.flat(Infinity)) if (c != null) e.append(c); return e; };
 $("brandMark").src = document.querySelector('link[rel="icon"]').href;
 const I18N = {
-  en: { find: "Search instruments", newOne: "+ Synth", browser: "Instruments", browse: "Browse", hide: "Close", noMatches: "No matching instruments", synthKind: "Wavetable synth", drumKind: "Drum machine", rackKind: "Rack", oscTable: "Wavetable", metadata: "Instrument details", zhName: "Chinese name", descLabel: "Description", mine: "My instruments", besideTag: "with this project", library: "Sound library", empty: "Choose an instrument on the left, or make a new one.", none: "none yet",
+  en: { newOne: "+ Synth", browser: "Instruments", synthKind: "Wavetable synth", drumKind: "Drum machine", rackKind: "Rack", oscTable: "Wavetable", metadata: "Instrument details", zhName: "Chinese name", descLabel: "Description", mine: "My instruments", empty: "Choose an instrument on the left, or make a new one.", 
     save: "Save", saved: "saved", savedChanges: "saved (only what differs from its base)", savedWhole: "saved (written out in full)", own: "Make a copy", ownName: "A name for your instrument (lower-case letters, digits, -):", newName: "A name for the new instrument (lower-case letters, digits, -):",
     readonly: "This one is in a library: you can look and listen. To change it, make your own from it - it is saved in this machine's library, where every project finds it, and records only what you change.",
     based: "based on", layered: "This instrument is several layers played together. Layers are edited in the file for now; open a layer's own instrument to work on its sound.",
@@ -121,7 +115,7 @@ const I18N = {
     env: "Envelopes", amp: "amp", attack: "attack s", holdT: "hold s", decay: "decay s", sustain: "sustain", release: "release s", curve: "curve", envHint: "drag the three dots",
     lfo: "LFOs", add: "+ add", remove: "remove", shape: "shape", drawn: "drawn", draw: "draw it", rate: "rate Hz", beats: "beats", inBeats: "in beats (follows the tempo)", retrigger: "restart on each note", once: "once only", bipolar: "swings both ways", delay: "delay s", rise: "fade-in s", lfoHint: "click to add a point, drag to move, double-click to remove",
     mod: "Modulation", source: "from", target: "to", macros: "Macros", macroName: "name", unsaved: "There are unsaved changes. Leave them?", dirty: "changed" },
-  zh: { find: "搜索音色", newOne: "+ 合成器", browser: "音色浏览器", browse: "浏览", hide: "收起", noMatches: "没有匹配的音色", synthKind: "波表合成器", drumKind: "鼓机", rackKind: "机架", oscTable: "波表", metadata: "音色资料", zhName: "中文名", descLabel: "描述", mine: "我的音色", besideTag: "跟着这个工程的", library: "音色库", empty: "在左边选一件音色，或者新建一件。", none: "还没有",
+  zh: { newOne: "+ 合成器", browser: "音色浏览器", synthKind: "波表合成器", drumKind: "鼓机", rackKind: "机架", oscTable: "波表", metadata: "音色资料", zhName: "中文名", descLabel: "描述", mine: "我的音色", empty: "在左边选一件音色，或者新建一件。", 
     save: "保存", saved: "已保存", savedChanges: "已保存（只记了和原件不一样的）", savedWhole: "已保存（整个写出来了）", own: "制作副本", ownName: "给你的音色起个名字（小写字母、数字、-）：", newName: "给新音色起个名字（小写字母、数字、-）：",
     readonly: "这一件在库里：只能看、能听。要改就照着它做一件自己的——存在本机的库里（哪个工程都能用），只记你改了的那几样。",
     based: "照着", layered: "这件音色是几层一起响。层现在只能在文件里改；要调某一层的声音，打开那一层自己的音色。",
@@ -243,44 +237,26 @@ function touched(redraw = true) { if (ro()) return; dirty = true; paintHead(); i
 
 // —— 左边的清单 ——
 let browserOpen = false;
+const makers = [["newOne", () => makeOwn(null, "synth")], ["newRack", () => makeOwn(null, "rack")], ["newDrum", () => makeOwn(null, "drum")], ["explore", () => openExplore()]].map(([k, go]) => [k, el("button", { type: "button", onclick: go })]);
+Browser.mount($("browser"), { open: (spec) => openOne(spec), current: () => cur && cur.spec, only: /^yinse:(synth|rack|drum)\//, actions: el("div", { class: "sb-actions" }, makers.map((m) => m[1])), close: () => showBrowser(false) });
 function showBrowser(open) {
-  browserOpen = open; document.querySelector(".browser").hidden = !open; $("browseToggle").textContent = t("hide");
-  const b = $("patchName"); if (b) b.setAttribute("aria-expanded", String(open)); if (open) { const x = document.querySelector("#list .sel"); if (x) x.scrollIntoView({ block: "center" }); $("find").focus(); }
+  browserOpen = open; $("browser").hidden = !open;
+  const b = $("patchName"); if (b) b.setAttribute("aria-expanded", String(open)); if (open) { Browser.mark(); Browser.focus(); }
 }
-$("browseToggle").onclick = () => showBrowser(false);
 document.addEventListener("pointerdown", (e) => { if (browserOpen && cur && !e.target.closest(".browser, #patchbar, #drawer")) showBrowser(false); });
 document.addEventListener("keydown", (e) => { if (e.key !== "Escape") return; if (browserOpen && cur) showBrowser(false); else if (drawer) openDrawer(null); });
 function displayName(spec, zh) {
   if (lang === "zh" && zh) return zh;
   return spec.split("/").pop().split(/[-_]/).map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join(" ");
 }
-async function loadList() { L = await api("/api/list"); $("where").textContent = L.home; $("where").title = L.home; paintList(); }
-function paintList() {
-  const q = $("find").value.trim().toLowerCase();
-  const box = $("list"); box.replaceChildren();
-  for (const [title, items] of [[t("mine"), L.mine], [t("library"), L.library]]) {
-    const shown = items.filter((i) => !q || `${i.spec} ${displayName(i.spec, i.zh)} ${i.zh || ""} ${i.description || ""}`.toLowerCase().includes(q));
-    if (q && !shown.length) continue;
-    box.append(el("h2", { class: "collection" }, title, el("span", {}, String(shown.length))));
-    if (!shown.length) box.append(el("p", { class: "list-empty" }, t("none")));
-    for (const i of shown) {
-      const selected = cur && cur.spec === i.spec;
-      const kind = i.kind === "rack" ? "rack" : i.kind === "drum" ? "drum" : "synth";
-      const owner = i.beside ? t("besideTag") : i.owner;
-      box.append(el("button", { type: "button", class: "it" + (selected ? " sel" : ""), "aria-current": selected ? "true" : null,
-        title: i.spec, onclick: () => openOne(i.spec) }, el("span", { class: "kind-mark km-" + kind, "aria-hidden": "true" }),
-        el("span", { class: "item-copy" }, el("strong", {}, displayName(i.spec, i.zh)), el("small", {}, owner + " · " + t(kind + "Kind")))));
-    }
-  }
-  if (!box.childElementCount) box.append(el("p", { class: "list-empty" }, t("noMatches")));
-}
+async function loadList() { [L] = await Promise.all([api("/api/list"), Browser.load()]); }
 async function openOne(spec, force) {
   if (dirty && !force && !confirm(t("unsaved"))) return;
   abStop(); tuneStop();
   try { cur = await api("/api/open?spec=" + encodeURIComponent(spec)); } catch (e) { say(e.message, "err"); return; }
   P = null; R = cur.rack || null; D = cur.drum || null; if (cur.stack) { cur.stack.forEach((l) => { if (!l.patch.effects) l.patch.effects = []; }); cur.common = cur.common || []; cur.aux = cur.aux || []; setLayer(0); } dirty = false; report = ""; lfoTab = 0; envTab = "amp"; drawer = null; pick1 = null; selCable = -1;
   const [lo, hi] = cur.range || (P && P.range) || [36, 84]; root = Math.round((lo + hi) / 2); metadataOpen = false;
-  say(""); showBrowser(false); paintList(); paintEditor();
+  say(""); showBrowser(false); paintEditor(); Browser.mark();
   // 键盘演奏默认开着（只占不带 Ctrl / Cmd 的字母键，在输入框里打字不算）：头一回打开音色的时候接上
   if (kbOn && !kbStarted) { kbStarted = true; kbStart(); } else bankSoon(true);
 }
@@ -466,21 +442,20 @@ function setSide(i, side, wav, more = {}) {
   if (cur.sides) cur.sides = Object.fromEntries(Object.entries(cur.sides).filter(([k]) => JSON.parse(k)[0] !== wav.path));
   b[side] = s; b.play = blendReady(b); cur.taking = null; touched(); paintEditor();
 }
-let CATS = null; const PAGES = {};
+let ALL = null;
 // 从一件乐器里取一个音：选哪一类、哪一件、哪个键，录成一段
 function takeFrom(i, side) {
   const T = cur.taking;
-  if (!CATS) { api("/api/cats").then((v) => { CATS = v.cats.filter((c) => !["drum", "kit", "slice"].includes(c)); paintDrawer(); }, (e) => say(e.message, "err")); return null; }
-  const page = PAGES[T.cat];
-  if (!page) { PAGES[T.cat] = []; api(`/api/browse?cat=${encodeURIComponent(T.cat)}&limit=200`).then((v) => { PAGES[T.cat] = v.items; paintDrawer(); }, (e) => say(e.message, "err")); }
-  const items = (page || []).filter((x) => x.spec !== cur.spec); if (!items.some((x) => x.spec === T.from)) T.from = items.length ? items[0].spec : "";
+  if (!ALL) { api("/api/sounds").then((v) => { ALL = v.sounds.filter((x) => !["drum", "kit", "slice"].includes(x.cat)); paintDrawer(); }, (e) => say(e.message, "err")); return null; }
+  const cats = ["mine", ...new Set(ALL.map((x) => x.cat))];
+  const items = ALL.filter((x) => (T.cat === "mine" ? x.mine : x.cat === T.cat) && x.spec !== cur.spec); if (!items.some((x) => x.spec === T.from)) T.from = items.length ? items[0].spec : "";
   const choose = (key, label, list) => { const s = el("select", { "aria-label": label, style: "flex:1;min-width:0" }, list.map(([v, n]) => el("option", { value: v, selected: v === T[key] }, n))); s.onchange = () => { T[key] = s.value; paintDrawer(); }; return el("div", { class: "k2" }, el("label", {}, label), s); };
   const go = el("button", { class: "small primary", disabled: !T.from || T.busy, onclick: async () => {
     T.busy = true; say(t("bRecording")); paintDrawer();
     try { const v = await api("/api/bounce", { spec: cur.spec, from: T.from, note: T.note }); say(""); setSide(i, side, v, { root: T.note }); } catch (e) { T.busy = false; say(e.message, "err"); paintDrawer(); }
   } }, t("bRecord"));
   const note = el("input", { type: "range", min: 24, max: 96, step: 1, value: T.note, "aria-label": t("bNote") }), shown = el("span", {}, NOTE(T.note)); note.oninput = () => { T.note = Number(note.value); shown.textContent = NOTE(T.note); };
-  return el("div", { class: "sub" }, choose("cat", t("bCat"), CATS.map((c) => [c, c])), choose("from", t("bInst"), items.map((x) => [x.spec, (lang === "zh" && x.zh ? x.zh + " · " : "") + x.name])),
+  return el("div", { class: "sub" }, choose("cat", t("bCat"), cats.map((c) => [c, c === "mine" ? t("mine") : Browser.word(c)])), choose("from", t("bInst"), items.map((x) => [x.spec, (lang === "zh" && x.zh ? x.zh + " · " : "") + x.name])),
     el("div", { class: "k" }, el("label", {}, t("bNote")), note, shown), el("div", { class: "row" }, go));
 }
 function sideCard(i, side) {
@@ -1741,7 +1716,7 @@ function explorePanel() {
 }
 let metadataOpen = false;
 function instrumentHead(editable) {
-  const kind = isDrum() ? "drum" : isRack() ? "rack" : "synth", owner = cur.spec.split("/").at(-2), all = [...L.mine, ...L.library].map((i) => i.spec), at = all.indexOf(cur.spec);
+  const kind = isDrum() ? "drum" : isRack() ? "rack" : "synth", owner = cur.spec.split("/").at(-2);
   const zh = el("input", {type:"text", id:"zh", value:cur.zh || "", disabled:!editable});
   const desc = el("input", {type:"text", id:"desc", value:cur.description || "", disabled:!editable});
   zh.oninput = desc.oninput = () => { cur.zh = zh.value; cur.description = desc.value; dirty = true; paintHead(); };
@@ -1749,8 +1724,8 @@ function instrumentHead(editable) {
     el("div", {class:"metadata-fields"}, el("span", { class: "muted" }, `${t(kind + "Kind")} · ${owner}`), ...(editable ? [el("label", {}, t("zhName"),zh), el("label", {}, t("descLabel"),desc)] : [cur.description ? el("span", {}, cur.description) : null]),
       el("code", {}, cur.spec), el("span", {class:"muted"}, cur.summary), cur.base ? el("span", {class:"muted"}, `${t("based")} ${cur.base}`) : null));
   meta.ontoggle = () => { if (meta.isConnected) metadataOpen = meta.open; };
-  const step = (d) => el("button", { class: "quiet", "aria-label": t(d < 0 ? "prev" : "next"), title: t(d < 0 ? "prev" : "next"), disabled: all.length < 2, onclick: () => openOne(all[(at + d + all.length) % all.length]) }, d < 0 ? "‹" : "›");
-  return [el("div", { class: "patch-picker" }, step(-1), el("button", { id: "patchName", title: cur.description || cur.spec, "aria-expanded": String(browserOpen), "aria-controls": "browserContents", onclick: () => showBrowser(!browserOpen) }, el("span", { class: "kind-mark km-" + kind, "aria-hidden": "true" }), el("strong", {}, displayName(cur.spec, cur.zh)), " ▾"), step(1)),
+  const step = (d) => el("button", { class: "quiet", "aria-label": t(d < 0 ? "prev" : "next"), title: t(d < 0 ? "prev" : "next"), onclick: () => { const n = Browser.next(d); if (n) openOne(n.spec); } }, d < 0 ? "‹" : "›");
+  return [el("div", { class: "patch-picker" }, step(-1), el("button", { id: "patchName", title: cur.description || cur.spec, "aria-expanded": String(browserOpen), "aria-controls": "browser", onclick: () => showBrowser(!browserOpen) }, el("span", { class: "kind-mark km-" + kind, "aria-hidden": "true" }), el("strong", {}, displayName(cur.spec, cur.zh)), " ▾"), step(1)),
     editable ? el("button", {class:"primary",id:"saveBtn",onclick:save},t("save")) : null, el("button", {class:editable ? "" : "primary",title:editable ? t("own") : t("readonly"),onclick:()=>makeOwn(cur.spec)},t("own")), meta];
 }
 function paintEditor() {
@@ -1762,13 +1737,12 @@ function paintEditor() {
   box.replaceChildren(...kids); paintDrawer(); paintHead(); drawAll(); rots.forEach((f) => f()); requestAnimationFrame(drawCables);
 }
 function paintAll() {
-  document.documentElement.lang = lang; $("browserTitle").textContent = t("browser");
-  showBrowser(browserOpen); $("find").setAttribute("aria-label",t("find"));
-  $("language").textContent = lang === "zh" ? "EN" : "中"; $("language").title = lang === "zh" ? "English" : "中文"; $("toFront").textContent = lang === "zh" ? "◂ 乐器" : "◂ Instrument"; $("find").placeholder = t("find"); $("new").textContent = t("newOne"); $("newRack").textContent = t("newRack"); $("newDrum").textContent = t("newDrum"); $("explore").textContent = t("explore");
-  if (L) paintList(); paintEditor();
+  document.documentElement.lang = lang; Browser.paint(); for (const [k, b] of makers) b.textContent = t(k);
+  $("language").textContent = lang === "zh" ? "EN" : "中"; $("language").title = lang === "zh" ? "English" : "中文"; $("toFront").textContent = lang === "zh" ? "◂ 乐器" : "◂ Instrument";
+  paintEditor();
 }
 $("language").onclick = () => { lang = lang === "zh" ? "en" : "zh"; try { localStorage.setItem("muser-synth-language", lang); } catch (_) {} paintAll(); };
-$("tempo").onchange = () => { bankSoon(true); drawAll(); }; $("find").oninput = paintList; $("new").onclick = () => makeOwn(null, "synth"); $("newRack").onclick = () => makeOwn(null, "rack"); $("newDrum").onclick = () => makeOwn(null, "drum"); $("explore").onclick = openExplore;
+$("tempo").onchange = () => { bankSoon(true); drawAll(); };
 let high = innerHeight, sizing = null;
 window.addEventListener("resize", () => { drawAll(); if (Math.abs(innerHeight - high) > 8 && cur && cur.stack) { clearTimeout(sizing); sizing = setTimeout(() => { high = innerHeight; paintEditor(); }, 150); } });
 window.addEventListener("pagehide", () => { if (live) navigator.sendBeacon("/api/live/off", new Blob(["{}"], { type: "application/json" })); });

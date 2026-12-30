@@ -88,6 +88,8 @@ pub struct Report {
     pub registers: Vec<Register>,
     /// 每个宏从 0 拧到 1。
     pub macros: Vec<Change>,
+    /// 它是什么样的几个词（`synth_explore::WANTS` 里的；机架没有）：音色浏览器照它挑。
+    pub tags: Vec<&'static str>,
     /// 几句人话：先是它是什么样，再是要留意的（以 `!` 开头）。
     pub says: Vec<String>,
 }
@@ -557,6 +559,7 @@ pub fn check(spec: &str, params: &muser_core::InstrumentParams, pitch: Option<u8
         soft,
         registers,
         macros,
+        tags: crate::yinse_synth::load(rel).map(|i| crate::synth_explore::words(&crate::modal::resolve(rel), &i.kind, (lo, hi))).unwrap_or_default(),
         says,
     })
 }

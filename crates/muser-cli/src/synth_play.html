@@ -42,24 +42,9 @@
   header .tools { display: flex; gap: 8px; align-items: center; justify-content: flex-end; min-width: 0; }
   #msg { font-size: 12px; color: var(--dim); flex: 1; min-width: 0; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #msg.err { color: var(--err); } #msg.ok { color: var(--ok); }
 
-  main { flex: 1; display: grid; grid-template-columns: 270px 1fr; min-height: 0; }
+  main { flex: 1; display: grid; grid-template-columns: clamp(300px, 34vw, 460px) minmax(0, 1fr); min-height: 0; }
   /* 左边：选音色 */
   aside { border-right: 1px solid var(--line); background: var(--panel-2); display: flex; flex-direction: column; min-height: 0; }
-  /* 上面：选哪一类（下拉）；下面：这一类里按用途筛（小标签，只有合成器和"我的"有） */
-  .pick { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: center; padding: 12px 12px 8px; font-size: 12px; color: var(--faint); }
-  .pick select { min-height: 34px; padding: 0 10px; color: var(--text); border: 1px solid var(--line-hi); border-radius: 6px; background: var(--button); font-weight: 650; }
-  .tags { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; padding: 0 12px 8px; font-size: 12px; color: var(--faint); } .tags > span { padding-top: 4px; }
-  .cats { display: flex; flex-wrap: wrap; gap: 5px; }
-  .cats button { min-height: 24px; padding: 0 9px; font-size: 12px; border-radius: 12px; }
-  .cats.kinds button.on { background: var(--accent-2); border-color: var(--accent-2); }
-  aside input[type=text] { margin: 0 12px 8px; }
-  #list { flex: 1; overflow: auto; padding: 0 6px; }
-  #list .it { display: block; width: 100%; text-align: left; border: 0; background: none; border-radius: 6px; padding: 6px 10px; min-height: 0; }
-  #list .it:hover { background: var(--surface); } #list .it.on { background: color-mix(in srgb, var(--accent) 22%, transparent); }
-  #list .it b { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #list .it span { display: block; font: 11px var(--mono); color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #list .more { margin: 8px auto; display: block; }
-  aside .foot { padding: 10px 12px; border-top: 1px solid var(--line); display: grid; gap: 6px; }
 
   /* 中间：面板 */
   #panel { overflow: auto; padding: 22px 28px; display: flex; flex-direction: column; gap: 18px; min-width: 0; }
@@ -119,6 +104,7 @@
   #kb .on { background: var(--accent) !important; } #kb .w span { position: absolute; bottom: 3px; left: 2px; font: 9px var(--mono); color: #666; }
   @media (max-width: 760px) { main { grid-template-columns: 1fr; } aside { max-height: 38vh; border-right: 0; border-bottom: 1px solid var(--line); } }
 </style>
+<link rel="stylesheet" href="/synth-browser.css">
 </head>
 <body>
 <header>
@@ -127,13 +113,7 @@
   <div class="tools"><span id="msg"></span><button id="del" class="small" hidden></button><button id="reset" hidden></button><button id="save" class="primary" hidden></button><button id="advanced" hidden></button><button id="language" class="small"></button></div>
 </header>
 <main>
-  <aside>
-    <label class="pick"><span id="catLab"></span><select id="cats"></select></label>
-    <div class="tags" id="kindsRow" hidden><span id="kindLab"></span><div class="cats kinds" id="kinds"></div></div>
-    <input type="text" id="find">
-    <div id="list"></div>
-    <div class="foot"><button id="folder"></button><div class="muted small" id="added"></div></div>
-  </aside>
+  <aside id="browser"></aside>
   <section id="panel"></section>
 </main>
 <footer>
@@ -141,28 +121,27 @@
     <label style="display:inline-flex;gap:6px;align-items:center">BPM <input type="number" id="bpm" value="120" min="30" max="300" style="width:64px;min-height:26px;padding:0 6px;color:var(--text);border:1px solid var(--line-hi);border-radius:6px;background:var(--button)"></label><select id="meter" style="min-height:26px"></select><span id="velLab"></span><input type="range" id="vel" min="0.1" max="1" step="0.05" value="0.8"><span id="velNow">80%</span><span style="flex:1"></span><span id="kbHint"></span><span id="midiLamp" hidden><i></i><span id="midiName"></span></span><span id="dev" class="muted"></span></div>
   <div class="play"><div class="wheels"><label><input type="range" id="bend" min="-1" max="1" step="0.01" value="0"><span id="bendLab"></span></label><label><input type="range" id="mod" min="0" max="127" step="1" value="0"><span id="modLab"></span></label></div><div id="kb"></div></div>
 </footer>
+<script src="/synth-browser.js"></script>
 <script>
 const I18N = {
-  en: { sub: "INSTRUMENT", save: "Save", saveAs: "Save as", saveNew: "Save as", reset: "Reset", newAsk: "A name for the new instrument (lower-case letters, digits, - and _):", advanced: "Advanced", find: "Search this group", folder: "Load from a folder…", more: "more…", none: "nothing here",
-    pathAsk: "The path of a sound library (a folder with instruments/ in it), or of one instrument (.yinse.json or its folder):", addedSrc: (p) => `Added: ${p}. Its instruments are in the groups now.`,
+  en: { sub: "INSTRUMENT", save: "Save", saveAs: "Save as", saveNew: "Save as", reset: "Reset", newAsk: "A name for the new instrument (lower-case letters, digits, - and _):", advanced: "Advanced", 
+    
     nameAsk: "A name for your own copy (lower-case letters, digits, - and _):", saved: "Saved", unsaved: "changed",
-    starter: "Install muser\u2019s synths, drum machines and racks", starterHint: "There are no synth sounds on this machine yet. This fetches the official ones (about 30 instruments and their wavetables, a few MB) from the muser-yinse library on GitHub.", starterBusy: "Installing… (a minute or so)", starterDone: (n) => `Installed ${n} instruments.`, catLab: "Group", kindLab: "For", arpT: "Arpeggiator", arpHint: "Hold a chord: its notes are played one after another, in time. With steps it is a sequence: every step has a level (a rest when empty) and a transposition - hold one key and a phrase runs. It belongs to the playing, not to the instrument (a synth can keep it: tick the box and save).",
+    starter: "Install muser\u2019s synths, drum machines and racks", starterHint: "There are no synth sounds on this machine yet. This fetches the official ones (about 30 instruments and their wavetables, a few MB) from the muser-yinse library on GitHub.", starterBusy: "Installing… (a minute or so)", starterDone: (n) => `Installed ${n} instruments.`, arpT: "Arpeggiator", arpHint: "Hold a chord: its notes are played one after another, in time. With steps it is a sequence: every step has a level (a rest when empty) and a transposition - hold one key and a phrase runs. It belongs to the playing, not to the instrument (a synth can keep it: tick the box and save).",
     arpOn: "on", arpMode: "order", arpRate: "step", arpOct: "octaves", arpLatch: "HOLD", holdTip: "Arpeggiator hold: it keeps going after the keys are released; new keys start a new chord", arpGate: "gate", arpSwing: "swing", arpSteps: "steps", arpNone: "none", oneBar: "one bar", twoBars: "two bars", tempoLab: "tempo", meterLab: "meter", cutLab: "start again every bar", cutTip: "The phrase starts again at every bar line, whatever its length: a pattern that does not fit the meter is cut instead of drifting", noFit: (m) => `not for ${m}`, noFitNow: (b, m) => `this phrase is ${b} beats: it will drift against ${m} (or switch on \"start again every bar\")`, songFollow: (n, t, m) => `from the song${n ? " " + n : ""}: ${t} bpm, ${m}`, arpLoad: "no pattern", arpLoadTip: "An accompaniment pattern: its steps, order and step length replace these. Edit the steps and it becomes \"custom\"", arpBuilt: "built in", arpMine: "mine", arpCustom: "custom (my own steps)", arpMineSave: "Save as my pattern", arpMineAsk: "A name for this pattern:", arpMineDel: "Delete pattern", arpLocked: "Every step says which note it plays, so \"order\" and \"octaves\" do nothing here (set a step to · to let the order decide it).", beatsUnit: "beats", pickAll: "all", pickTop: "top", rowLevel: "level", rowPick: "which note", rowShift: "semitones", stepTip: "Click: loud, soft, rest. Shift-click: how many steps the note lasts", pickTip: "Which of the held notes this step plays: · by the order, 1 the lowest, 2 the next … (past the chord: an octave up), all together, or all but the lowest", shiftTip: "Semitones up or down on this step", arpKeep: "keep this arpeggiator when saving (the switch is saved as it is; other instruments are saved as a new instrument with it)", arpOwn: "This arpeggiator is kept in the instrument (with the switch as it is).", arpDrop: "Remove it",
     modes: { up: "up", down: "down", updown: "up & down", random: "random", played: "as played", chord: "chord" }, cutsT: "Slices", cutsHint: "Every line is where a slice begins. Drag a line to move it; double-click the wave to add one, a line to remove it; click between lines to hear that slice.", cutsSave: "Save the cuts", cutsRo: "In a library: the cuts cannot be changed here.", rig: "Performance effects", rigHint: "After the instrument, for playing live. They are not part of this instrument and stay when you change it; in a project they are the track\u2019s effects.", addFx: "+ effect…", bypass: "off", six: "The six knobs", own: "This instrument's own", layers: "Layers", pads: "Pieces", level: "level", phrase: "▶ Play a phrase", vel: "velocity", octave: "from",
-    kbHint: "A S D F G H J K… play; Z / X octave; Space = sustain pedal; a MIDI keyboard works too", send: "send", del: "Delete", delAsk: (n) => `Delete ${n}? Its folder is removed from this machine.`, dropSrc: "stop looking in this folder", noLive: "no sound card on the server: notes are rendered one by one (slower)", loading: "loading…",
-    kind: { "": "All", pad: "Pads", keys: "Keys", bass: "Basses", lead: "Leads", pluck: "Plucks", bell: "Bells", fx: "Effects" }, bend: "Bend", mod: "Mod",
-    k: { bright: "Bright", attack: "Attack", release: "Release", motion: "Motion", width: "Width", space: "Space" },
-    cat: { mine: "Mine", synth: "Synths", rack: "Racks", drum: "Drum machines", kit: "Drum kits", strike: "Struck", pluck: "Plucked", bow: "Bowed", blow: "Blown", voice: "Voices", slice: "Slices", builtin: "Built-in", held: "Held" } },
-  zh: { sub: "乐器", save: "保存", saveAs: "另存", saveNew: "另存", reset: "复位", newAsk: "给新乐器起个名字（小写字母、数字、- 和 _）：", advanced: "高级", find: "在这一类里找", folder: "从文件夹载入…", more: "更多…", none: "这里还没有",
-    pathAsk: "一个音色库的文件夹（里面有 instruments/），或者一件乐器（.yinse.json 文件或它的文件夹）的路径：", addedSrc: (p) => `加进来了：${p}。它的乐器已经在各类里。`,
+    kbHint: "A S D F G H J K… play; Z / X octave; Space = sustain pedal; a MIDI keyboard works too", send: "send", del: "Delete", delAsk: (n) => `Delete ${n}? Its folder is removed from this machine.`, noLive: "no sound card on the server: notes are rendered one by one (slower)", loading: "loading…",
+    bend: "Bend", mod: "Mod",
+    k: { bright: "Bright", attack: "Attack", release: "Release", motion: "Motion", width: "Width", space: "Space" } },
+  zh: { sub: "乐器", save: "保存", saveAs: "另存", saveNew: "另存", reset: "复位", newAsk: "给新乐器起个名字（小写字母、数字、- 和 _）：", advanced: "高级", 
+    
     nameAsk: "给你自己的这一份起个名字（小写字母、数字、- 和 _）：", saved: "存好了", unsaved: "改过",
-    starter: "安装 muser 的合成器、鼓机和机架", starterHint: "这台机器上还没有合成器的音色。点这里从 GitHub 上的 muser-yinse 音色库装官方的那一批（三十来件乐器和它们的波表，几 MB）。", starterBusy: "正在安装…（一分钟上下）", starterDone: (n) => `装了 ${n} 件。`, catLab: "类别", kindLab: "用途", arpT: "琶音器", arpHint: "按住一个和弦：它的音一个一个地弹出来，跟着速度走。加上「步」就是音序：每一步有轻重（空着就是休止）、能移调——按一个键就是一条走着的句子。它是演奏的一部分，不属于乐器（合成器可以带上：勾上再保存）。",
+    starter: "安装 muser 的合成器、鼓机和机架", starterHint: "这台机器上还没有合成器的音色。点这里从 GitHub 上的 muser-yinse 音色库装官方的那一批（三十来件乐器和它们的波表，几 MB）。", starterBusy: "正在安装…（一分钟上下）", starterDone: (n) => `装了 ${n} 件。`, arpT: "琶音器", arpHint: "按住一个和弦：它的音一个一个地弹出来，跟着速度走。加上「步」就是音序：每一步有轻重（空着就是休止）、能移调——按一个键就是一条走着的句子。它是演奏的一部分，不属于乐器（合成器可以带上：勾上再保存）。",
     arpOn: "开", arpMode: "顺序", arpRate: "一步", arpOct: "八度", arpLatch: "保持", holdTip: "琶音器保持：松手以后接着走，按新的键才换", arpGate: "长短", arpSwing: "摇摆", arpSteps: "步", arpNone: "不用", oneBar: "一小节", twoBars: "两小节", tempoLab: "速度", meterLab: "拍号", cutLab: "每小节从头来", cutTip: "不管句子多长，每到小节线就从头来：和拍号对不上的型会被切掉后面的，不会越走越错", noFit: (m) => `不合 ${m}`, noFitNow: (b, m) => `这条句子是 ${b} 拍，和 ${m} 对不上，会越走越错（可以开「每小节从头来」）`, songFollow: (n, t, m) => `跟着歌${n ? "《" + n + "》" : ""}：${t} · ${m}`, arpLoad: "不用节奏型", arpLoadTip: "伴奏型：它的步子、顺序、一步多长换进来。改了格子就成了「自定义」", arpBuilt: "内置", arpMine: "我的", arpCustom: "自定义（自己排）", arpMineSave: "存为我的节奏型", arpMineAsk: "给这个节奏型起个名字：", arpMineDel: "删除节奏型", arpLocked: "每一步都指定了弹哪个音，所以「顺序」和「八度」在这里不起作用（把某一步改成 · 它就照顺序走）。", beatsUnit: "拍", pickAll: "全", pickTop: "上", rowLevel: "轻重", rowPick: "第几个音", rowShift: "移调", stepTip: "点一下：响、轻、空。按着 Shift 点：这个音拖几步", pickTip: "这一步弹按着的哪个音：· 照顺序走；1 最低的、2 往上第二个……（超过按着的个数就高一个八度）；全 = 一起弹；上 = 除了最低的那个", shiftTip: "这一步高几个或低几个半音", arpKeep: "保存时带上这个琶音器（开关是什么样就存什么样；别的乐器是存成一件带着它的新乐器）", arpOwn: "这个琶音器存在这件音色里（开关现在的样子也存着）。", arpDrop: "去掉它",
     modes: { up: "从低到高", down: "从高到低", updown: "上去再下来", random: "乱着来", played: "照按的先后", chord: "和弦一起" }, cutsT: "切片", cutsHint: "每条线是一片的开头。拖线挪它；双击波形加一条，双击一条线去掉它；点两条线之间听那一片。", cutsSave: "保存切点", cutsRo: "库里的：切点在这里改不了。", rig: "演奏效果器", rigHint: "接在乐器后面，现场演奏用。它们不属于这件乐器，换乐器也留着；写进工程的时候是音轨上的效果器。", addFx: "+ 效果器…", bypass: "关", six: "六个大旋钮", own: "这件音色自己的", layers: "层", pads: "鼓件", level: "音量", phrase: "▶ 来一句", vel: "力度", octave: "从",
-    kbHint: "A S D F G H J K… 弹；Z / X 换八度；空格 = 延音踏板；MIDI 键盘也能弹", send: "发送", del: "删除", delAsk: (n) => `删除 ${n}？它的文件夹会从这台机器上删掉。`, dropSrc: "不再到这个文件夹里找", noLive: "服务器上没有声卡：一个音一个音地渲染（慢一点）", loading: "载入中…",
-    kind: { "": "全部", pad: "铺底", keys: "键盘", bass: "贝斯", lead: "主音", pluck: "拨弦", bell: "钟", fx: "音效" }, bend: "弯音", mod: "调制",
-    k: { bright: "亮度", attack: "起音", release: "收尾", motion: "动静", width: "宽度", space: "空间" },
-    cat: { mine: "我的", synth: "合成器", rack: "机架", drum: "鼓机", kit: "鼓组", strike: "敲击", pluck: "弹拨", bow: "拉弦", blow: "吹管", voice: "人声", slice: "切片", builtin: "内置", held: "长音" } },
+    kbHint: "A S D F G H J K… 弹；Z / X 换八度；空格 = 延音踏板；MIDI 键盘也能弹", send: "发送", del: "删除", delAsk: (n) => `删除 ${n}？它的文件夹会从这台机器上删掉。`, noLive: "服务器上没有声卡：一个音一个音地渲染（慢一点）", loading: "载入中…",
+    bend: "弯音", mod: "调制",
+    k: { bright: "亮度", attack: "起音", release: "收尾", motion: "动静", width: "宽度", space: "空间" } },
 };
 let lang = "en";
 try { lang = localStorage.getItem("muser-synth-language") || ((navigator.language || "").startsWith("zh") ? "zh" : "en"); } catch (_) {}
@@ -175,46 +154,17 @@ const post = (path, body) => fetch(path, { method: "POST", headers: { "Content-T
 function say(text, kind) { const m = $("msg"); m.textContent = text || ""; m.className = kind || ""; m.title = text || ""; }
 
 // —— 状态：现在这件乐器（info）、拧过的东西（params：写法和工程里的 instrument_params 一样） ——
-let selPiece = "", cat = "mine", kind = "", KINDS = [], items = [], total = 0, cur = null, params = {}, layerGain = [], layerSend = [], dirty = false, live = false, base = 48;
+let selPiece = "", cur = null, params = {}, layerGain = [], layerSend = [], dirty = false, live = false, base = 48;
 
-// —— 左边：一类一类地找。清单不留着：点哪类才去要，一次一页 ——
-async function loadCats() {
-  const c = await api("/api/cats"); KINDS = c.kinds || []; HAS_SYNTH = c.cats.includes("synth"); paintKinds(); $("cats").replaceChildren(...c.cats.map((id) => el("option", { value: id, selected: id === cat }, t("cat")[id] || id))); $("cats").onchange = () => pickCat($("cats").value);
-  $("added").replaceChildren(...c.added.map((p) => el("div", { style: "display:flex;gap:6px;align-items:center", title: p }, el("span", { style: "flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" }, "…/" + p.split("/").filter(Boolean).slice(-2).join("/")),
-    el("button", { class: "small", title: t("dropSrc"), style: "min-height:20px;padding:0 6px", onclick: async () => { await api("/api/source-remove", { path: p }); await loadCats(); await loadPage(0); } }, "✕"))));
-}
-// 合成器（和"我的"）里再按用途分：铺底、键盘、贝斯 …
-function paintKinds() {
-  const on = cat === "synth" || cat === "mine"; $("kindsRow").hidden = !on; if (!on) return;
-  $("kinds").replaceChildren(...["", ...KINDS].map((k) => el("button", { class: k === kind ? "on" : "", onclick: () => { kind = k; paintKinds(); loadPage(0); } }, t("kind")[k] || k)));
-}
-async function pickCat(id) { cat = id; kind = ""; paintKinds(); $("cats").value = id; items = []; await loadPage(0); }
-async function loadPage(offset) {
-  const r = await api(`/api/browse?cat=${encodeURIComponent(cat)}&q=${encodeURIComponent($("find").value)}&kind=${cat === "synth" || cat === "mine" ? kind : ""}&offset=${offset}&limit=60`);
-  items = offset ? items.concat(r.items) : r.items; total = r.total; paintList();
-}
-const shown = (i) => (lang === "zh" && i.zh ? i.zh : i.name.replace(/[-_.]/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()));
-function paintList() {
-  const box = $("list");
-  box.replaceChildren(...[...items.map((i) => el("button", { class: "it" + (cur && cur.spec === i.spec ? " on" : ""), title: i.description || i.spec, onclick: () => openOne(i.spec, i) }, el("b", {}, shown(i)), el("span", {}, i.owner ? `${i.owner} · ${i.name}` : i.name))),
-    items.length < total ? el("button", { class: "small more", onclick: () => loadPage(items.length) }, `${t("more")} (${items.length}/${total})`) : null,
-    !items.length ? el("div", { class: "muted small", style: "padding:12px" }, t("none")) : null,
-    // 这台机器上还没有合成器的音色：给一个装官方那一批的按钮
-    !HAS_SYNTH ? el("div", { style: "padding:12px;display:grid;gap:8px" }, el("div", { class: "muted small" }, t("starterHint")), el("button", { class: "primary", id: "starter", onclick: installStarter }, t("starter"))) : null].filter(Boolean));
-}
-let findTimer = null; $("find").oninput = () => { clearTimeout(findTimer); findTimer = setTimeout(() => loadPage(0), 250); };
-$("folder").onclick = async () => {
-  let path = null;
-  try { path = (await api("/api/pick", {})).path; } catch (e) { if (e.message !== "nothing chosen") path = prompt(t("pathAsk")); }
-  if (!path) return;
-  try { const r = await api("/api/source", { path }); if (r.spec) openOne(r.spec); else { await loadCats(); await loadPage(0); say(t("addedSrc", r.added), "ok"); } } catch (e) { say(e.message, "err"); }
-};
-
-let HAS_SYNTH = true;
+// —— 左边：音色浏览器（synth_browser.js） ——
+// 这台机器上还没有合成器的音色：清单末尾给一个装官方那一批的按钮
+Browser.mount($("browser"), { open: openOne, current: () => cur && cur.spec, follow: true, brief: true,
+  extra: () => (Browser.sounds().some((i) => i.cat === "synth") ? null : el("div", { class: "sb-empty" }, el("div", {}, t("starterHint")), el("button", { type: "button", class: "primary", id: "starter", onclick: installStarter }, t("starter")))) });
+const shown = (i) => Browser.nameOf(i);
 async function installStarter() {
   const b = $("starter"); if (b) { b.disabled = true; b.textContent = t("starterBusy"); } say(t("starterBusy"));
-  try { const r = await api("/api/starter", {}); await loadCats(); await pickCat("synth"); say(t("starterDone", r.installed) + (r.failed.length ? " " + r.failed[0] : ""), r.failed.length ? "err" : "ok"); if (!cur && items[0]) openOne(items[0].spec, items[0]); }
-  catch (e) { say(e.message, "err"); paintList(); }
+  try { const r = await api("/api/starter", {}); await Browser.load(); Browser.go("synth"); say(t("starterDone", r.installed) + (r.failed.length ? " " + r.failed[0] : ""), r.failed.length ? "err" : "ok"); if (!cur && Browser.first()) openOne(Browser.first().spec, Browser.first()); }
+  catch (e) { say(e.message, "err"); Browser.paint(); }
 }
 
 // —— 一件乐器 ——
@@ -226,8 +176,7 @@ async function openOne(spec, item) {
   $("mod").value = 0; cuts = null; params = {}; layerGain = cur.layers.map((l) => Number(l.gain_db) || 0); layerSend = cur.layers.map((l) => Number(l.send) || 0); dirty = false;
   const [lo, hi] = cur.range || [36, 84]; base = Math.max(0, Math.min(96, Math.floor(((lo + hi) / 2 - 18) / 12) * 12));
   try { localStorage.setItem("muser-play-last", spec); } catch (_) {}
-  paintHead(); paintPanel(); paintKb(); [...$("list").querySelectorAll(".it")].forEach((b, n) => b.classList.toggle("on", !!items[n] && items[n].spec === cur.spec));
-  const on = $("list").querySelector(".it.on"); if (on) on.scrollIntoView({ block: "nearest" });
+  paintHead(); paintPanel(); paintKb(); Browser.mark();
   await liveSet(); say("");
 }
 // 音色自己带的琶音器在现弹的时候不走（"@arp": false）：开不开、怎么走都看琶音器那一块
@@ -458,9 +407,9 @@ function paintHead() {
   $("advanced").hidden = !(cur && ["synth", "rack", "drum"].includes(cur.kind) && cur.spec.startsWith("yinse:"));
 }
 function paintAll() {
-  document.documentElement.lang = lang; $("sub").textContent = t("sub"); $("advanced").textContent = t("advanced"); $("find").placeholder = t("find"); $("folder").textContent = t("folder");
-  $("language").textContent = lang === "zh" ? "EN" : "中"; $("language").title = lang === "zh" ? "English" : "中文"; $("phrase").textContent = t("phrase"); paintHold(); $("catLab").textContent = t("catLab"); $("kindLab").textContent = t("kindLab"); $("bendLab").textContent = t("bend"); $("modLab").textContent = t("mod"); paintKinds(); $("velLab").textContent = t("vel"); $("kbHint").textContent = t("kbHint");
-  paintHead(); paintPanel(); paintList(); paintKb(); loadCats().catch(() => {});
+  document.documentElement.lang = lang; $("sub").textContent = t("sub"); $("advanced").textContent = t("advanced");
+  $("language").textContent = lang === "zh" ? "EN" : "中"; $("language").title = lang === "zh" ? "English" : "中文"; $("phrase").textContent = t("phrase"); paintHold(); $("bendLab").textContent = t("bend"); $("modLab").textContent = t("mod"); $("velLab").textContent = t("vel"); $("kbHint").textContent = t("kbHint");
+  paintHead(); paintPanel(); Browser.paint(); paintKb();
 }
 $("language").onclick = () => { lang = lang === "zh" ? "en" : "zh"; try { localStorage.setItem("muser-synth-language", lang); } catch (_) {} paintAll(); };
 
@@ -475,27 +424,22 @@ $("reset").onclick = async () => { params = {}; layerGain = cur.layers.map((l) =
 async function savePreset() {
   const body = { spec: cur.spec, params, ...(arpKeep ? { arp: { ...arp } } : {}) };
   if (!(cur.editable && cur.preset)) { const name = prompt(t("newAsk"), cur.item.name.replace(/[^a-z0-9_-]/g, "-").replace(/^-+|-+$/g, "") + "-mine"); if (!name) return null; body.name = name.trim(); body.zh = cur.item.zh || ""; }
-  try { const r = await api("/api/save-preset", body); await openOne(r.spec, { name: r.spec.split("/").pop(), zh: body.zh || cur.zh, owner: "local" }); say(t("saved"), "ok"); if (cat === "mine") loadPage(0); return r.spec; } catch (e) { say(e.message, "err"); return null; }
+  try { const r = await api("/api/save-preset", body); await openOne(r.spec, { name: r.spec.split("/").pop(), zh: body.zh || cur.zh, owner: "local" }); say(t("saved"), "ok"); Browser.load().then(() => Browser.mark(), () => {}); return r.spec; } catch (e) { say(e.message, "err"); return null; }
 }
 async function save() {
   if (cur.kind !== "synth") return savePreset();
   const body = changes();
   if (!cur.editable) { const name = prompt(t("nameAsk"), cur.item.name.replace(/[^a-z0-9_-]/g, "-") + "-mine"); if (!name) return null; body.name = name.trim(); }
-  try { const r = await api("/api/save-play", body); await openOne(r.spec, { name: r.spec.split("/").pop(), zh: cur.zh, owner: "local" }); say(t("saved"), "ok"); if (cat === "mine") loadPage(0); return r.spec; } catch (e) { say(e.message, "err"); return null; }
+  try { const r = await api("/api/save-play", body); await openOne(r.spec, { name: r.spec.split("/").pop(), zh: cur.zh, owner: "local" }); say(t("saved"), "ok"); Browser.load().then(() => Browser.mark(), () => {}); return r.spec; } catch (e) { say(e.message, "err"); return null; }
 }
 $("save").onclick = save;
 $("del").onclick = async () => {
   if (!confirm(t("delAsk", shown(cur.item)))) return;
-  try { await api("/api/delete", { spec: cur.spec }); cur = null; params = {}; dirty = false; paintHead(); paintPanel(); await loadPage(0); if (items[0]) openOne(items[0].spec, items[0]); } catch (e) { say(e.message, "err"); }
+  try { await api("/api/delete", { spec: cur.spec }); cur = null; params = {}; dirty = false; paintHead(); paintPanel(); await Browser.load(); const n = Browser.first(); if (n) openOne(n.spec, n); } catch (e) { say(e.message, "err"); }
 };
 async function advanced(layer) { let spec = cur.spec; if (dirty && cur.kind === "synth") { spec = await save(); if (!spec) return; } location.href = "/edit?spec=" + encodeURIComponent(spec) + (layer ? "&layer=" + layer : ""); }
 $("advanced").onclick = () => advanced(0);
-async function step(d) {
-  const i = items.findIndex((x) => cur && x.spec === cur.spec);
-  // 走到已经要来的清单的尽头：后面还有就再要一页
-  if (d > 0 && i + d >= items.length && items.length < total) await loadPage(items.length);
-  const n = items[i + d]; if (n) openOne(n.spec, n);
-}
+const step = (d) => { const n = Browser.next(d); if (n) openOne(n.spec, n); };
 $("prev").onclick = () => step(-1); $("next").onclick = () => step(1);
 
 // —— 弹 ——
@@ -602,16 +546,14 @@ api("/api/song").then((v) => { if (!v || !v.tempo) return; song = v; const m = (
   paintAll();
   const want = new URLSearchParams(location.search).get("spec") || (() => { try { return localStorage.getItem("muser-play-last"); } catch (_) { return null; } })();
   rigWarm();
-  await loadCats(); await loadPage(0);
-  // "我的"是空的：看合成器；这台机器上连合成器都没有：看内置的（总有东西可弹）
-  if (!items.length) await pickCat(HAS_SYNTH ? "synth" : "builtin");
+  await Browser.load();
   // 已经有一件在弹了（muser desk 起的，或者上回这一页留下的）：接着弹它，连同它的旋钮
   let now = null; if (!new URLSearchParams(location.search).get("spec")) { try { now = await api("/api/live/now"); } catch (_) {} }
   if (now && now.playing && typeof now.spec === "string" && !/muser-synth-(edit|cmd)-/.test(now.spec)) {
     await openOne(now.spec).catch(() => {});
     if (cur && cur.spec === now.spec && now.params && Object.keys(now.params).length) { params = { ...now.params }; delete params["@arp"]; paintPanel(); liveSet(); }
   } else if (want) await openOne(want).catch(() => {});
-  if (!cur && items[0]) openOne(items[0].spec, items[0]);
+  if (!cur && Browser.first()) openOne(Browser.first().spec, Browser.first());
 })().catch((e) => say(e.message, "err"));
 </script>
 </body>

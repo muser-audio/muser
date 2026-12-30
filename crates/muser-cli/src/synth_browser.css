@@ -1,0 +1,41 @@
+/* 音色浏览器：左边一栏是去哪找，右边是搜索、筛选、清单。两个合成器页面共用（synth_browser.js） */
+.sb { display: grid; grid-template-columns: 148px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); min-height: 0; flex: 1; font-size: 13px; }
+.sb button { min-height: 0; border: 0; background: none; color: inherit; text-align: left; border-radius: 5px; font-weight: 400; }
+.sb button:hover:not(:disabled) { background: var(--surface); }
+.sb :focus-visible { outline-offset: -2px; }
+.sb svg { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.sb h3 { margin: 12px 8px 4px; font-size: 11px; font-weight: 600; color: var(--faint); }
+.sb-places > button:first-child { margin-top: 10px; }
+.sb-places { overflow-y: auto; scrollbar-width: thin; padding: 0 6px 10px; border-right: 1px solid var(--line); background: var(--bg); }
+.sb-places button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 4px 8px; color: var(--dim); }
+.sb-places button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-places button.on, .sb-places button.on:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--text); }
+.sb-added { display: flex; } .sb-added button:first-child { flex: 1; min-width: 0; } .sb-added button:last-child { width: auto; padding: 4px 6px; }
+.sb-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.sb-top { display: flex; gap: 4px; padding: 10px 8px 8px; }
+.sb-top label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; padding: 0 9px; border: 1px solid var(--line-hi); border-radius: 6px; background: var(--bg); color: var(--dim); }
+.sb-top label:focus-within { border-color: var(--accent); }
+.sb-top input { flex: 1; min-width: 0; min-height: 30px; margin: 0; padding: 0; border: 0; outline: 0; background: none; color: var(--text); }
+.sb-top button { width: 30px; display: grid; place-items: center; color: var(--dim); } .sb-top button.on { color: var(--accent); }
+.sb-actions { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 8px 8px; }
+.sb-actions button { padding: 3px 8px; border: 1px solid var(--line-hi); font-size: 12px; white-space: nowrap; }
+.sb-filters { border-top: 1px solid var(--line); padding: 4px 8px 6px; max-height: 42%; overflow-y: auto; scrollbar-width: thin; flex: none; }
+.sb-group > button { padding: 4px 2px; font-size: 11px; font-weight: 600; color: var(--dim); } .sb-group > button i { display: inline-block; width: 12px; font-style: normal; }
+.sb-chips { display: flex; flex-wrap: wrap; gap: 4px; padding: 1px 0 6px 13px; }
+.sb-chips button { padding: 1px 7px; font-size: 12px; background: var(--button); } .sb-chips small { color: var(--faint); font: 10px var(--mono); }
+.sb-chips button.on, .sb-chips button.on:hover { background: var(--accent-2); color: var(--on-accent, var(--bg)); } .sb-chips button.on small { color: inherit; }
+.sb-head { display: flex; align-items: center; gap: 6px; padding: 3px 8px; border-block: 1px solid var(--line); color: var(--dim); font-size: 11px; }
+.sb-head button { padding: 2px 4px; } .sb-head .on { color: var(--text); font-weight: 600; } .sb-head > span { margin-left: auto; font: 10px var(--mono); color: var(--faint); }
+.sb-list { flex: 1; min-height: 90px; overflow-y: auto; scrollbar-width: thin; padding: 3px 5px; }
+.sb-row { display: flex; border-radius: 5px; color: var(--dim); content-visibility: auto; contain-intrinsic-height: 26px; }
+.sb-row:hover { background: var(--surface); } .sb-row.on { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.sb-row button:hover:not(:disabled) { background: none; }
+.sb-row > button:first-child { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 3px 4px 3px 7px; }
+.sb-row b { flex: 1; min-width: 0; font-weight: 500; color: var(--text); } .sb-row small { flex: 0 1 auto; max-width: 38%; font-size: 11px; color: var(--faint); }
+.sb-row b, .sb-row small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-star { width: 24px; text-align: center !important; padding: 0; color: var(--faint) !important; opacity: 0; } .sb-row:hover .sb-star, .sb-star:focus-visible { opacity: 1; } .sb-star.on { opacity: 1; color: var(--accent) !important; }
+.sb-empty { padding: 12px; color: var(--dim); display: grid; gap: 8px; font-size: 12px; } .sb-empty button { padding: 6px 10px; text-align: center; } .sb-empty button.primary, .sb-empty button.primary:hover:not(:disabled) { background: var(--accent); color: var(--on-accent, var(--bg)); }
+.sb-about { flex: none; padding: 8px 10px; border-top: 1px solid var(--line); font-size: 12px; color: var(--dim); max-height: 132px; overflow-y: auto; scrollbar-width: thin; }
+.sb-about b { color: var(--text); } .sb-about p { margin: 2px 0 6px; } .sb-about .sb-chips { padding: 0; } .sb-about .sb-chips span { padding: 0 6px; font-size: 11px; border: 1px solid var(--line-hi); border-radius: 4px; }
+@media (max-width: 1100px) { .sb { grid-template-columns: 40px minmax(0, 1fr); } .sb-places { padding: 0 4px; } .sb-places button { justify-content: center; padding: 6px 0; } .sb-places button span, .sb-added button:last-child { display: none; } .sb-places h3 { font-size: 0; margin: 5px 4px; border-top: 1px solid var(--line-hi); } }
+@media (max-width: 760px) { .sb-about { display: none; } .sb-list { min-height: 60px; } }

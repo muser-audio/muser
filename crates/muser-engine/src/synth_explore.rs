@@ -643,6 +643,24 @@ pub fn look(file: &Path, kind: &str) -> Option<Look> {
     look_at(file, f64::from(key), hold)
 }
 
+/// 一件做好的（库里的）乐器是什么样，用 `WANTS` 里的词说：在它自己的音域里弹一下，量一量，做到了的都算。
+pub fn words(file: &Path, kind: &str, (lo, hi): (u8, u8)) -> Vec<&'static str> {
+    let (mut key, hold) = match kind {
+        "bass" => (33, 0.8),
+        "lead" => (69, 1.2),
+        "pluck" | "keys" | "bell" => (57, 1.5),
+        _ => (57, 2.4),
+    };
+    while key < lo && key + 12 <= hi {
+        key += 12;
+    }
+    while key > hi && key >= lo + 12 {
+        key -= 12;
+    }
+    let Some(l) = look_at(file, f64::from(key), hold) else { return Vec::new() };
+    WANTS.iter().copied().filter(|w| l.misses(&[w.to_string()]) == 0.0).collect()
+}
+
 /// 同上，弹哪个音、按多久自己定（比着一段录音找的时候，和录音一样高、一样长）。
 pub fn look_at(file: &Path, key: f64, hold: f64) -> Option<Look> {
     let y = render(file, json!([{ "pitch": key.round() as u8, "start": 0, "length": hold * 2.0, "velocity": 0.8 }]), hold * 2.0, 0.4).ok()?;

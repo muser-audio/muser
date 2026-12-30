@@ -441,6 +441,24 @@ fn libraries_file() -> PathBuf {
     muser_home().join("libraries.json")
 }
 
+/// 音色浏览器里打了星的（乐器的写法），记在 `$MUSER_HOME/favourites.json`。
+pub fn favourites() -> Vec<String> {
+    std::fs::read_to_string(muser_home().join("favourites.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+}
+
+/// 打星、去掉星。
+pub fn set_favourite(spec: &str, on: bool) -> Result<(), String> {
+    let mut list = favourites();
+    list.retain(|s| s != spec);
+    if on && !spec.is_empty() {
+        list.push(spec.to_string());
+    }
+    let file = muser_home().join("favourites.json");
+    std::fs::create_dir_all(muser_home())
+        .and_then(|()| std::fs::write(&file, serde_json::to_string_pretty(&list).unwrap_or_default()))
+        .map_err(|e| format!("{}: {e}", file.display()))
+}
+
 /// 一种音色库里自己加进来的文件夹（不在了的不算）。
 pub fn added_libraries(sub: &str) -> Vec<PathBuf> {
     let Some(doc) = std::fs::read_to_string(libraries_file()).ok().and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok()) else { return Vec::new() };
