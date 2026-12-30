@@ -1522,9 +1522,7 @@ function drumView() {
   const sw = el("input", { type: "checkbox", checked: kbOn });
   sw.onchange = async () => { kbOn = sw.checked; kbStarted = true; try { localStorage.setItem("muser-synth-keys", kbOn ? "on" : "off"); } catch (_) {} if (kbOn) await kbStart(); else kbStop(); sw.blur(); };
   const velIn = el("input", { type: "range", min: 0.1, max: 1, step: 0.05, value: kbVel });
-  const key = (n) => { const p = D.pieces.find((x) => x.name === n); return p ? p.keys[0] : null; };
-  const beat = () => { const k = key("kick") ?? D.pieces[0].keys[0], sn = key("snare") ?? k, h = key("hat") ?? sn, oh = key("open_hat") ?? h, n = [];
-    for (let b = 0; b < 8; b++) { n.push([h, b * 0.5, 0.2, b % 2 ? 0.55 : 0.8]); } [0, 2.5, 4, 5.5, 6.5].forEach((b) => n.push([k, b, 0.3, 0.9])); [2, 6].forEach((b) => n.push([sn, b, 0.3, 0.9])); n.push([oh, 7.5, 0.4, 0.8]); play(n); };
+  const beat = async () => { try { play((await api("/api/drum-phrase", { spec: cur.spec, pieces: D.pieces, take: takes++ })).notes); } catch (e) { say(e.message, "err"); } };
   const add = ed ? el("button", { class: "small", onclick: () => { const name = (prompt(t("pieceName"), "tom") || "").trim().toLowerCase().replace(/[^a-z0-9_-]/g, ""); if (!name || D.pieces.some((p) => p.name === name)) return; const used = new Set(D.pieces.flatMap((p) => p.keys)); let k = 60; while (used.has(k)) k++; D.pieces.push({ name, keys: [k], tones: [{ hz: 200, decay: 0.2 }] }); touched(); paintEditor(); } }, t("addPiece")) : null;
   const card = el("div", { class: "card audition-panel" }, el("h2", {}, t("play")), el("div", { class: "drum-performance" }, pads, drumScope()),
     el("div", { class: "row audition-controls" }, el("button", { class: "primary", onclick: beat }, t("beat")), velocityControl(velIn, v => { kbVel = v; }), el("label", { class: "key-enable" }, sw, t("keys")), el("span", { class: "grow" }), add),
@@ -1579,7 +1577,7 @@ function pieceCard(p) {
 // —— 试听 ——
 const clean = (from = P) => { const p = JSON.parse(JSON.stringify(from)); for (const k of Object.keys(p.tables)) if (!p.osc.some((o) => o.table === k)) delete p.tables[k]; return p; };
 // 开着声卡就让引擎当场弹（听到的和自己弹的一样，图也跟着动）；没开才渲染好一段再放
-let tune = [];
+let tune = [], takes = 0;
 function tuneStop() { tune.forEach(clearTimeout); tune = []; Object.keys(sounding).forEach((id) => { if (id.startsWith("tune")) keyOff(id); }); }
 function playLive(notes) {
   if (audio) audio.pause(); tuneStop();

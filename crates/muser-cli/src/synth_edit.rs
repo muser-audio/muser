@@ -1529,6 +1529,18 @@ fn handle(mut req: tiny_http::Request, port: u16, state: &State) {
                 Ok(arp_patterns())
             })(),
         ),
+        // 鼓的「来一句」：鼓件照页面上现在的（正在编辑的鼓机），没给就照这件乐器的
+        (Method::Post, "/api/drum-phrase") => {
+            let spec = body["spec"].as_str().unwrap_or("");
+            let given: Vec<crate::drum_phrase::Piece> = body["pieces"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|p| Some((p["name"].as_str()?.to_string(), u8::try_from(p["keys"][0].as_u64()?).ok()?)))
+                .collect();
+            let pieces = if given.is_empty() { crate::drum_phrase::pieces(spec) } else { given };
+            respond_json(req, 200, &json!({ "notes": crate::drum_phrase::play(spec, &pieces, body["take"].as_u64().unwrap_or(0)) }));
+        }
         (Method::Get, "/api/live/now") => answer(req, Ok(live_now(state))),
         (Method::Post, "/api/quit") => {
             answer(req, Ok(json!({})));

@@ -13,6 +13,7 @@
 
 mod clipedit;
 mod desk;
+mod drum_phrase;
 mod export_project;
 mod live;
 mod loop_edit;
