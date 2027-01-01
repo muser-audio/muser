@@ -16,6 +16,7 @@ use std::f64::consts::{PI, TAU};
 use std::path::PathBuf;
 use std::sync::Mutex;
 
+use manguebyte::dsp::Tuning;
 use manguebyte::midi::MidiMessage;
 use manguebyte::prelude::{AudioBuffer, NoteRef, ProcessSpec};
 use serde::{Deserialize, Serialize};
@@ -633,6 +634,8 @@ pub(crate) struct Held {
     sr: f64,
     /// 弯音（半音），一个通道一个：带弯音的音符各走各的通道，弯完了（比如句尾往下一滑）不带着后面的音一起跑调。
     bend: [f64; 16],
+    /// 各个键的音高（工程的 `tuning`）：之后起的音按它。
+    tuning: Tuning,
     order: u64,
     started: Vec<u64>,
     /// 下一个音的技法（[`Playable::technique`] 先到，起音后到）。
@@ -644,7 +647,7 @@ pub(crate) struct Held {
 
 impl Held {
     pub fn new(table: &'static HeldTable, params: HeldParams) -> Self {
-        Self { table, params, voices: Vec::new(), sr: 48_000.0, bend: [0.0; 16], order: 0, started: Vec::new(), slide_next: false, flutter_next: false, harmonic_next: None }
+        Self { table, params, voices: Vec::new(), sr: 48_000.0, bend: [0.0; 16], tuning: Tuning::default(), order: 0, started: Vec::new(), slide_next: false, flutter_next: false, harmonic_next: None }
     }
 
     pub fn voices(table: &HeldTable) -> usize {
@@ -884,7 +887,7 @@ impl Playable for Held {
 
     fn note_on(&mut self, note: NoteRef, velocity: f32, accent: bool) {
         let velocity = (f64::from(velocity) * if accent { 1.2 } else { 1.0 }).clamp(0.0, 1.0);
-        let key = f64::from(note.key);
+        let key = self.tuning.key_pitch(note.key);
         self.order += 1;
         let (slide, flutter) = (std::mem::take(&mut self.slide_next), std::mem::take(&mut self.flutter_next));
         // 泛音：音符的音高是听到的音高。弦的空弦（或按住的那个音）在它下面两个八度（碰四分之一处）、一个八度加五度（三分之一）、
@@ -1127,6 +1130,10 @@ impl Playable for Held {
             // 满偏 ±24 半音（渲染器按这个量程送，见 render.rs）：大跨度的滑音也写得了
             self.bend[usize::from(channel & 15)] = f64::from(value) / 8192.0 * crate::zither::BEND_RANGE;
         }
+    }
+
+    fn set_tuning(&mut self, tuning: &Tuning) {
+        self.tuning.clone_from(tuning);
     }
 
     fn set_param(&mut self, name: &str, value: f64) {

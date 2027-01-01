@@ -34,7 +34,7 @@ Before rendering, everything is expanded into ordinary clips; view, `mix-report`
 - Time that bends inside a phrase (a ritardando at a cadence, a held note, music without a metre) is not a section tempo: use the project's `rubato`
   (`[[beat, factor], …]`, see "Free rhythm and rubato" in SKILLS.md). It multiplies the section tempos.
 - A section can also change the tuning: `"tuning": { "scale": "just", "key": "D" }` (written like the project's `tuning`, see SKILLS.md) takes effect from the start of this section, and later sections that do not write it keep it;
-  `{ "scale": "equal" }` goes back to 12-tone equal temperament. Notes already sounding keep their pitch; the next note on uses the new tuning (pitched built-in instruments and SFZ; drum kits and plugins are unaffected; MIDI export carries no tuning).
+  `{ "scale": "equal" }` goes back to 12-tone equal temperament. Notes already sounding keep their pitch; the next note on uses the new tuning (pitched built-in and yinse library instruments and SFZ; drum kits and plugins are unaffected; MIDI export carries no tuning).
 - `form`: the sections played in order from the start of the project. An entry can be a name, or carry parameters for this pass:
   - `transpose`: transpose this pass (in semitones; chords, chordal and melody move together, the drum kit does not). Use it for a key change on the last chorus.
   - `mute`: names of tracks that rest during this pass.

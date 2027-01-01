@@ -18,6 +18,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+use manguebyte::dsp::Tuning;
 use manguebyte::prelude::{AudioBuffer, MidiMessage, NoteRef, ProcessSpec};
 use muser_core::InstrumentParams;
 use serde::Deserialize;
@@ -451,6 +452,8 @@ pub struct Playing {
     last: Vec<f64>,
     sr: f64,
     bpm: f64,
+    /// 工程的 `tuning`（在 `prepare` 之前就给了，乐器那时还没建）。
+    tuning: Option<Tuning>,
     level: f32,
     /// 多出来没交出去的样本（外面要的块不是 64 的整数倍时）。
     pending: Vec<[f32; 2]>,
@@ -471,6 +474,7 @@ impl Playing {
             last: vec![f64::NAN; rack.control.len()],
             sr: 48_000.0,
             bpm: 120.0,
+            tuning: None,
             level: gain_of(rack.file.level_db),
             pending: Vec::new(),
             input: AudioBuffer::new(2, BLOCK),
@@ -762,6 +766,9 @@ impl Playable for Playing {
                         Some(mut inst) => {
                             inst.prepare(&inner);
                             inst.set_tempo(self.bpm);
+                            if let Some(t) = &self.tuning {
+                                inst.set_tuning(&crate::tuning::transposed(t, *transpose));
+                            }
                             Unit::Instrument {
                                 inst,
                                 transpose: *transpose,
@@ -801,6 +808,11 @@ impl Playable for Playing {
             self.bpm = bpm;
             self.each_instrument(|inst, _, _, _| inst.set_tempo(bpm));
         }
+    }
+
+    fn set_tuning(&mut self, tuning: &Tuning) {
+        self.tuning = Some(tuning.clone());
+        self.each_instrument(|inst, transpose, _, _| inst.set_tuning(&crate::tuning::transposed(tuning, transpose)));
     }
 
     fn note_on(&mut self, note: NoteRef, velocity: f32, accent: bool) {

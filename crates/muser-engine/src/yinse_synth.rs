@@ -18,6 +18,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use manguebyte::dsp::wavetable::Wavetable;
+use manguebyte::dsp::Tuning;
 
 use crate::drift::{Drift, DriftState, Sheet, Turn};
 use crate::synth_body::{BodyState, Knobs, PLAYS, SHAPES};
@@ -1931,6 +1932,8 @@ pub struct YinseSynth {
     hand: [f64; 2],
     touch: Option<[f64; 2]>,
     bend: [f64; 16],
+    /// 各个键的音高（工程的 `tuning`）：之后起的音按它。
+    tuning: Tuning,
     /// 不重新起的 LFO：所有音共用的相位。
     free_lfo: [f64; MAX_LFO],
     /// 它们转了几圈（随机的几种要用）。
@@ -1964,6 +1967,7 @@ impl YinseSynth {
             hand: [0.0; 2],
             touch: None,
             bend: [0.0; 16],
+            tuning: Tuning::default(),
             free_lfo: [0.0; MAX_LFO],
             free_round: [0.0; MAX_LFO],
             warp_mode,
@@ -2201,7 +2205,7 @@ impl YinseSynth {
             let st = &mut v.osc[i];
             let table = &self.params.tables[i].unwrap_or(loaded.tables[loaded.osc_table[i]]).table;
             let pitch = match &o.snap {
-                Some(s) => base + s.near(v.target, 12.0 * o.octave + o.semi + add[A_PITCH + i]) + o.fine / 100.0,
+                Some(s) => base + s.near(v.key.map_or(v.target, f64::from), 12.0 * o.octave + o.semi + add[A_PITCH + i]) + o.fine / 100.0,
                 None => base + 12.0 * o.octave + o.semi + o.fine / 100.0 + add[A_PITCH + i],
             };
             let detune = (o.unison.detune + add[A_DETUNE + i]).max(0.0);
@@ -2653,7 +2657,7 @@ impl YinseSynth {
         let order = self.order;
         let free = self.free_lfo;
         let v = &mut self.voices[vi];
-        let key = f64::from(note.key);
+        let key = self.tuning.key_pitch(note.key);
         (v.key, v.channel, v.held, v.order, v.velocity, v.target) = (Some(note.key), note.channel, true, order, velocity, key);
         if legato {
             // 上一个音刚松开（紧接着的）：包络回到按着的样子
@@ -2777,6 +2781,10 @@ impl Playable for YinseSynth {
         if bpm > 0.0 {
             self.bpm = bpm;
         }
+    }
+
+    fn set_tuning(&mut self, tuning: &Tuning) {
+        self.tuning.clone_from(tuning);
     }
 
     fn note_on(&mut self, note: NoteRef, velocity: f32, accent: bool) {
@@ -3529,6 +3537,12 @@ impl Playable for Layered {
             if any {
                 self.build_effects();
             }
+        }
+    }
+
+    fn set_tuning(&mut self, tuning: &Tuning) {
+        for (s, l) in self.synths.iter_mut().zip(&self.inst.layers) {
+            s.set_tuning(&crate::tuning::transposed(tuning, l.transpose));
         }
     }
 

@@ -266,7 +266,7 @@ before the first point the first point's value applies, and between points it mo
 
 ## Tuning: tuning (just intonation, historical temperaments, microtones, Scala)
 
-Write `tuning` on the project, and pitched built-in instruments and the SFZ sampler sound according to it; drum kits keep standard pitch, and plugin instruments are unaffected (they use the plugin's own tuning settings).
+Write `tuning` on the project, and every pitched instrument sounds according to it: built-in ones, the yinse library (struck, plucked, blown, bowed, wavetable synths, racks) and the SFZ sampler; drum kits keep standard pitch, and plugin instruments are unaffected (they use the plugin's own tuning settings).
 
 ```json
 "tuning": { "scale": "werckmeister_iii" }

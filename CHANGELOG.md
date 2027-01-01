@@ -3,6 +3,11 @@
 Each release's notes on GitHub are the section for its tag below (the release workflow copies it).
 Write the next version's section here before tagging; the heading must be `## vX.Y.Z`.
 
+## v0.10.3
+
+- **Held library instruments, wavetable synths and racks follow the project's `tuning`.** Organs, strings and winds from the yinse library (`blow/…`, `bow/…`), `yinse:synth/…` and
+  `yinse:rack/…` ignored it and stayed in equal temperament: under `just` an organ's C-E was 400 cents instead of 386. Tuning changes in a section reach them too. Projects with a `tuning` and such an instrument sound different from before; projects without one do not.
+
 ## v0.10.2
 
 Sounds that move and change while a note is held: blending, joining, stacking and splicing inside one wavetable instrument, random movements, a sound-design page on one screen that shows where the note is, and exploring for sounds nobody designed. Drum cymbals now sound like cymbals.
